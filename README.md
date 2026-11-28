@@ -74,9 +74,9 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 
 ### 1. Preparar GitHub
 
-1. Crea un repositorio en tu cuenta de GitHub y sube el proyecto desde la carpeta local. No subas `.env`, `data.json`, `uploads/`, respaldos ZIP ni `node_modules/`.
-2. Antes de publicar, ejecuta `git status --short` y comprueba que esos archivos privados no aparezcan. El `.gitignore` ya los excluye.
-3. En esta carpeta todavía no hay un remoto de GitHub configurado. No se ha hecho ningún `push` ni despliegue; tendrás que conectar tu propio repositorio.
+1. El remoto `origin` ya está configurado para `https://github.com/camps01-stack/autopro.git` y la rama local es `master`.
+2. El commit local `fa008e2` contiene los archivos de publicación. Para subirlo, inicia sesión en GitHub desde VS Code y ejecuta `git push -u origin master`.
+3. Si GitHub muestra un error de autenticación, vuelve a iniciar sesión y repite el `push`. No subas `.env`, `data.json`, `uploads/`, respaldos ZIP ni `node_modules/`; el `.gitignore` los excluye.
 
 ### 2. Preparar Supabase
 
@@ -116,3 +116,4 @@ Si una función da error al iniciar, revisa **Vercel > Project > Deployments > F
 El repositorio se preparó para publicarse como **público**, según tu elección. `data.json`, `uploads/`, `.env`, `.vercel/`, respaldos ZIP y archivos temporales están excluidos por `.gitignore`; `.env.example` contiene solo valores de muestra. `data.seed.json` sí se publica e incluye los datos de contacto que se mostrarán al crear una instalación nueva.
 
 Antes de subir, revisa `git status --short` y confirma que no aparezcan `.env`, `data.json`, `uploads/` ni respaldos. No subas el ZIP de respaldo: contiene la configuración local y exportaciones privadas de Supabase, incluidos hashes de contraseña.
+
