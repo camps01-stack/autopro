@@ -1,0 +1,286 @@
+html {
+    scroll-behavior: smooth;
+}
+
+:root {
+    --autopro-ink: #17324d;
+    --autopro-coral: #ff765e;
+    --autopro-sun: #ffc857;
+    --autopro-mint: #56cbb4;
+    --autopro-paper: #fbf8f0;
+}
+
+body.site-background {
+    background:
+        radial-gradient(ellipse at 9% 7%, rgba(255, 200, 87, 0.18), transparent 28rem),
+        radial-gradient(ellipse at 92% 18%, rgba(86, 203, 180, 0.13), transparent 30rem),
+        var(--autopro-paper);
+    color: var(--autopro-ink);
+    min-height: 100vh;
+}
+
+body.site-background input:focus,
+body.site-background select:focus,
+body.site-background textarea:focus {
+    --tw-ring-color: rgba(86, 203, 180, 0.55);
+    border-color: var(--autopro-mint);
+}
+
+.site-header {
+    background: rgba(255, 252, 245, 0.86);
+    border-color: rgba(23, 50, 77, 0.1);
+    backdrop-filter: blur(14px);
+}
+
+.brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    color: var(--autopro-ink);
+    text-decoration: none;
+}
+
+.brand-symbol {
+    display: grid;
+    width: 2.7rem;
+    height: 2.7rem;
+    place-items: center;
+    border-radius: 1rem;
+    color: white;
+    background: linear-gradient(145deg, var(--autopro-coral), #f05d42);
+    box-shadow: 0 8px 18px rgba(240, 93, 66, 0.24);
+}
+
+.brand-wordmark {
+    font-size: 1.1rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+}
+
+.home-main,
+.home-header-inner,
+.home-footer-inner {
+    max-width: 64rem;
+}
+
+.home-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin-top: 1.75rem;
+    padding: clamp(1.5rem, 5vw, 3.5rem);
+    border: 1px solid rgba(255, 118, 94, 0.2);
+    border-radius: 2rem;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 239, 218, 0.9) 54%, rgba(220, 247, 238, 0.92));
+    box-shadow: 0 20px 55px rgba(23, 50, 77, 0.08);
+}
+
+.home-hero::after {
+    position: absolute;
+    z-index: -1;
+    right: -3.5rem;
+    bottom: -7rem;
+    width: 18rem;
+    height: 18rem;
+    border: 2.5rem solid rgba(255, 200, 87, 0.16);
+    border-radius: 50%;
+    content: "";
+}
+
+.home-hero h1 {
+    max-width: 17ch;
+    color: var(--autopro-ink);
+}
+
+.home-hero > p {
+    max-width: 42rem;
+}
+
+.home-hero a[href="/acceso.html"] {
+    background: linear-gradient(110deg, #f06450, #d94d3b);
+    box-shadow: 0 12px 24px rgba(217, 77, 59, 0.2);
+}
+
+.home-hero a[href="/acceso.html"]:hover {
+    filter: brightness(1.05);
+    transform: translateY(-2px);
+}
+
+.auth-intro {
+    position: relative;
+    overflow: hidden;
+    padding: clamp(1.5rem, 4vw, 2.25rem);
+    border: 1px solid rgba(86, 203, 180, 0.24);
+    border-radius: 1.75rem;
+    background: linear-gradient(120deg, rgba(255, 255, 255, 0.9), rgba(223, 247, 239, 0.86), rgba(255, 239, 218, 0.72));
+}
+
+.auth-card {
+    border-color: rgba(23, 50, 77, 0.1);
+    box-shadow: 0 16px 38px rgba(23, 50, 77, 0.08);
+}
+
+.auth-signup-card {
+    background: linear-gradient(145deg, #17324d, #23516c 65%, #267565);
+}
+
+#form-login button[type="submit"],
+#form-admin-login button[type="submit"] {
+    background: linear-gradient(110deg, #f06450, #d94d3b);
+    box-shadow: 0 10px 20px rgba(217, 77, 59, 0.17);
+}
+
+body.site-background button[type="submit"]:hover {
+    filter: brightness(1.04);
+    transform: translateY(-1px);
+}
+
+.library-search:focus {
+    border-color: var(--autopro-mint);
+    --tw-ring-color: rgba(86, 203, 180, 0.45);
+}
+
+#library-publications > details {
+    border-color: rgba(23, 50, 77, 0.1);
+    box-shadow: 0 10px 24px rgba(23, 50, 77, 0.055);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+#library-publications > details:hover {
+    border-color: rgba(255, 118, 94, 0.45);
+    box-shadow: 0 14px 30px rgba(23, 50, 77, 0.09);
+    transform: translateY(-2px);
+}
+
+.folder-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    list-style: none;
+}
+
+.folder-heading::-webkit-details-marker {
+    display: none;
+}
+
+.folder-heading::marker {
+    content: "";
+}
+
+.brand-folder-heading {
+    display: flex;
+    min-height: 5.5rem;
+    align-items: center;
+    gap: 1rem;
+    background: linear-gradient(100deg, #fff, #fffaf0);
+}
+
+.brand-folder-heading:hover {
+    background: linear-gradient(100deg, #fff8f1, #effaf6);
+}
+
+.brand-badge {
+    display: flex;
+    width: 3.2rem;
+    height: 3.2rem;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    border: 1px solid rgba(23, 50, 77, 0.12);
+    border-radius: 1.1rem;
+    color: var(--brand-color);
+    background: var(--brand-tint);
+    box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.55);
+    font-size: 0.85rem;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+}
+
+.brand-logo {
+    display: block;
+    width: 5.25rem;
+    height: 3.25rem;
+    flex: 0 0 auto;
+    border: 1px solid rgba(23, 50, 77, 0.1);
+    border-radius: 0.85rem;
+    background: white;
+    object-fit: contain;
+    padding: 0.18rem;
+    box-shadow: 0 4px 12px rgba(23, 50, 77, 0.08);
+}
+
+.brand-badge i {
+    font-size: 0.9rem;
+}
+
+.brand-badge-initials {
+    font-size: 0.58rem;
+    line-height: 1;
+}
+
+.brand-folder-name {
+    min-width: 0;
+    flex: 1;
+    font-size: 1.05rem;
+    font-weight: 850;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+
+.folder-count {
+    padding: 0.4rem 0.7rem;
+    border-radius: 999px;
+    color: #276354;
+    background: #e4f6ed;
+    font-size: 0.72rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.folder-caret {
+    flex: 0 0 auto;
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+
+#library-publications details[open] > summary .folder-caret {
+    color: var(--autopro-coral);
+    transform: rotate(180deg);
+}
+
+#library-publications details details {
+    border-color: rgba(23, 50, 77, 0.08);
+}
+
+#library-publications article {
+    border-color: rgba(23, 50, 77, 0.09);
+}
+
+.library-panel {
+    padding: clamp(1.1rem, 3vw, 2rem);
+    border: 1px solid rgba(23, 50, 77, 0.08);
+    border-radius: 2rem;
+    background: rgba(255, 255, 255, 0.52);
+}
+
+button,
+input,
+select,
+a {
+    transition: all 0.2s ease-in-out;
+}
+
+.demo-panel {
+    background: linear-gradient(135deg, rgba(255,255,255,0.94), rgba(230,248,241,1));
+}
+
+#demo-status {
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .demo-panel svg {
+        max-height: 240px;
+    }
+}

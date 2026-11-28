@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de usuarios | Autopro</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="site-background text-slate-900 font-sans antialiased min-h-screen">
+    <header class="site-header border-b">
+        <div class="max-w-4xl mx-auto px-6 h-20 flex items-center justify-between">
+            <a href="/" class="brand-lockup">
+                <span class="brand-symbol"><i class="fa-solid fa-car-side"></i></span>
+                <span class="brand-wordmark">AUTOPRO.</span>
+            </a>
+            <a href="/" class="text-sm font-semibold text-slate-600 hover:text-slate-900">
+                <i class="fa-solid fa-arrow-left mr-2"></i>Volver al inicio
+            </a>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-6 py-10 sm:py-16">
+        <section id="portal-auth">
+            <div class="auth-intro mb-8">
+                <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Portal independiente</span>
+                <h1 class="text-3xl sm:text-4xl font-extrabold mt-2">Acceso a la biblioteca técnica</h1>
+                <p class="text-sm text-slate-600 mt-3">Inicia sesión o crea una cuenta básica para consultar la información publicada.</p>
+            </div>
+
+            <div class="grid gap-6 md:grid-cols-2">
+                <section class="auth-card bg-white p-7 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+                    <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Ya tengo una cuenta</span>
+                    <h2 class="text-2xl font-bold mt-2 mb-6">Iniciar sesión</h2>
+                    <form id="form-login" class="space-y-4">
+                        <div>
+                            <label for="login-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo electrónico</label>
+                            <input id="login-email" type="email" required autocomplete="username" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="login-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Contraseña</label>
+                            <input id="login-password" type="password" required autocomplete="current-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <button id="login-button" type="submit" class="w-full py-3 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">
+                            Entrar a la biblioteca
+                        </button>
+                    </form>
+                    <div id="login-alert" class="hidden mt-4 p-3 rounded-xl text-sm font-semibold" role="status"></div>
+                </section>
+
+                <section class="auth-card auth-signup-card text-white p-7 sm:p-8 rounded-3xl shadow-sm">
+                    <span class="text-xs font-bold uppercase tracking-widest text-slate-400">Nuevo usuario</span>
+                    <h2 class="text-2xl font-bold mt-2 mb-6">Crear cuenta básica</h2>
+                    <form id="form-signup" class="space-y-4">
+                        <div>
+                            <label for="signup-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Nombre completo</label>
+                            <input id="signup-nombre" type="text" required maxlength="100" autocomplete="name" class="w-full px-4 py-3 bg-white/5 border border-slate-700 rounded-xl text-sm text-white focus:ring-2 focus:ring-[#a3e635] focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="signup-email" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Correo electrónico</label>
+                            <input id="signup-email" type="email" required autocomplete="email" class="w-full px-4 py-3 bg-white/5 border border-slate-700 rounded-xl text-sm text-white focus:ring-2 focus:ring-[#a3e635] focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="signup-password" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Contraseña (mínimo 6 caracteres)</label>
+                            <input id="signup-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-white/5 border border-slate-700 rounded-xl text-sm text-white focus:ring-2 focus:ring-[#a3e635] focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="signup-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Perfil</label>
+                            <select id="signup-rol" class="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white focus:ring-2 focus:ring-[#a3e635] focus:outline-none">
+                                <option value="Técnico">Técnico</option>
+                                <option value="Dueño de taller">Dueño de taller</option>
+                                <option value="Aprendiz">Aprendiz</option>
+                            </select>
+                        </div>
+                        <button id="signup-button" type="submit" class="w-full py-3 rounded-xl text-sm font-semibold text-slate-900 bg-[#a3e635] hover:bg-[#bdf043]">
+                            Crear cuenta
+                        </button>
+                    </form>
+                    <div id="signup-alert" class="hidden mt-4 p-3 rounded-xl text-sm font-semibold" role="status"></div>
+                </section>
+            </div>
+        </section>
+
+        <section id="portal-library" class="library-panel hidden">
+            <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Portal de usuarios</span>
+                    <h1 class="text-3xl sm:text-4xl font-extrabold mt-2">Biblioteca técnica</h1>
+                    <p id="library-welcome" class="text-sm text-slate-600 mt-2"></p>
+                </div>
+                <button id="logout-button" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-white">
+                    Cerrar sesión
+                </button>
+            </div>
+            <div id="library-alert" class="hidden mb-4 p-3 rounded-xl text-sm font-semibold" role="status"></div>
+            <p class="text-xs text-slate-500 mb-2">Modo de solo lectura. Las marcas se ordenan por aperturas globales de sus carpetas; las que aún no tienen historial aparecen alfabéticamente. Solo se guarda el total por marca, sin identificar usuarios.</p>
+            <p class="text-xs text-slate-500 mb-5">Las carpetas muestran los datos registrados; si falta un modelo, año o motor, la biblioteca omite ese nivel para que puedas llegar a la categoría. Cada ficha identifica los campos sin información como “No registrado”.</p>
+            <label for="library-search" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Buscar en toda la biblioteca</label>
+            <input id="library-search" type="search" placeholder="Ej. Toyota Corolla, 2020, ABS" class="library-search w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+            <p id="library-count" class="text-xs text-slate-500 mt-3 mb-4" role="status"></p>
+            <div id="library-publications" class="space-y-4"></div>
+        </section>
+    </main>
+    <script src="acceso.js"></script>
+</body>
+</html>

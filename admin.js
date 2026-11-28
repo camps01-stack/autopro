@@ -1,0 +1,470 @@
+const adminAlert = document.getElementById('admin-alert');
+const setupPanel = document.getElementById('admin-setup');
+const loginPanel = document.getElementById('admin-login');
+const dashboardPanel = document.getElementById('admin-dashboard');
+const publicationForm = document.getElementById('form-publicacion');
+const imageInput = document.getElementById('publicacion-imagen');
+const imagePreview = document.getElementById('imagen-preview');
+const publicationsList = document.getElementById('lista-publicaciones');
+const usersList = document.getElementById('lista-usuarios');
+const resetForm = document.getElementById('form-admin-reset');
+const resetPanel = document.getElementById('admin-reset-panel');
+const megabyte = 1024 * 1024;
+let previewUrl = null;
+let setupTokenRequired = false;
+let resetAvailable = false;
+let editingPublicationId = null;
+let editingPublicationImage = null;
+let imageUploadLimitBytes = 5 * megabyte;
+let backupImportLimitBytes = 50 * megabyte;
+let backupExportLimitBytes = Infinity;
+
+function formatMegabytes(bytes) {
+    return `${Number((bytes / megabyte).toFixed(1))} MB`;
+}
+
+function showAlert(message, type = 'error') {
+    adminAlert.textContent = message;
+    adminAlert.className = `mb-6 p-4 rounded-xl text-sm font-semibold block ${
+        type === 'error'
+            ? 'bg-red-50 text-red-700 border border-red-200'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    }`;
+}
+
+function hidePanels() {
+    setupPanel.classList.add('hidden');
+    loginPanel.classList.add('hidden');
+    dashboardPanel.classList.add('hidden');
+}
+
+async function requestJson(url, options = {}) {
+    const response = await fetch(url, options);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'No se pudo completar la operación.');
+    return result;
+}
+
+async function loadPublications() {
+    const publications = await requestJson('/api/admin/publicaciones');
+    publicationsList.replaceChildren();
+
+    if (!publications.length) {
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'text-sm text-slate-500 bg-white p-5 rounded-2xl';
+        emptyMessage.textContent = 'Todavía no hay publicaciones.';
+        publicationsList.appendChild(emptyMessage);
+        return;
+    }
+
+    publications.forEach(publication => {
+        const card = document.createElement('article');
+        card.className = 'bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between';
+
+        const details = document.createElement('div');
+        details.className = 'min-w-0';
+        const title = document.createElement('h3');
+        title.className = 'font-bold text-slate-900';
+        title.textContent = publication.titulo;
+        const date = document.createElement('p');
+        date.className = 'text-xs text-slate-500 mt-1';
+        date.textContent = new Date(publication.fechaPublicacion).toLocaleString('es-MX');
+        details.append(title, date);
+        const metadata = [
+            publication.marca,
+            publication.modelo,
+            publication.anio,
+            publication.motor,
+            publication.modulo,
+            publication.categoria
+        ].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
+        if (metadata) {
+            const tags = document.createElement('p');
+            tags.className = 'text-xs text-slate-600 mt-1';
+            tags.textContent = metadata;
+            details.appendChild(tags);
+        }
+        if (publication.conectores) {
+            const connectors = document.createElement('p');
+            connectors.className = 'text-xs text-slate-600 mt-1 whitespace-pre-line';
+            connectors.textContent = `Conectores: ${publication.conectores}`;
+            details.appendChild(connectors);
+        }
+        if (publication.imagenProtegida) {
+            const image = document.createElement('a');
+            image.href = publication.imagenProtegida;
+            image.target = '_blank';
+            image.rel = 'noreferrer';
+            image.className = 'text-xs text-lime-700 underline mt-2 inline-block';
+            image.textContent = 'Ver diagrama';
+            details.appendChild(image);
+        }
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
+        deleteButton.textContent = 'Eliminar';
+        deleteButton.addEventListener('click', async () => {
+            if (!window.confirm(`¿Eliminar la publicación "${publication.titulo}"?`)) return;
+            try {
+                await requestJson(`/api/admin/publicaciones/${encodeURIComponent(publication.id)}`, {
+                    method: 'DELETE'
+                });
+                showAlert('Publicación eliminada.', 'success');
+                await loadPublications();
+            } catch (error) {
+                showAlert(error.message);
+            }
+        });
+
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200';
+        editButton.textContent = 'Editar';
+        editButton.addEventListener('click', () => {
+            editingPublicationId = publication.id;
+            editingPublicationImage = publication.imagen || null;
+            document.getElementById('publicacion-titulo').value = publication.titulo;
+            document.getElementById('publicacion-contenido').value = publication.contenido;
+            document.getElementById('publicacion-marca').value = publication.marca || '';
+            document.getElementById('publicacion-modelo').value = publication.modelo || '';
+            document.getElementById('publicacion-anio').value = publication.anio || '';
+            document.getElementById('publicacion-motor').value = publication.motor || '';
+            document.getElementById('publicacion-modulo').value = publication.modulo || '';
+            document.getElementById('publicacion-conectores').value = publication.conectores || '';
+            document.getElementById('publicacion-categoria').value = publication.categoria || '';
+            document.getElementById('publicar-btn').textContent = 'Guardar cambios';
+            publicationForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+
+        const actions = document.createElement('div');
+        actions.className = 'flex gap-2';
+        actions.append(editButton, deleteButton);
+        card.append(details, actions);
+        publicationsList.appendChild(card);
+    });
+}
+
+async function loadUsers() {
+    const users = await requestJson('/api/admin/usuarios');
+    usersList.replaceChildren();
+    users.forEach(user => {
+        const row = document.createElement('div');
+        row.className = 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 p-3 rounded-xl bg-slate-50 text-sm';
+        const name = document.createElement('span');
+        name.className = 'font-semibold text-slate-800';
+        name.textContent = `${user.nombre} · ${user.rol}`;
+        const email = document.createElement('span');
+        email.className = 'text-slate-500';
+        email.textContent = user.email;
+        row.append(name, email);
+        usersList.appendChild(row);
+    });
+    if (!users.length) {
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'text-sm text-slate-500';
+        emptyMessage.textContent = 'Todavía no hay cuentas registradas.';
+        usersList.appendChild(emptyMessage);
+    }
+}
+
+async function openDashboard(user) {
+    hidePanels();
+    dashboardPanel.classList.remove('hidden');
+    document.getElementById('admin-welcome').textContent = `Sesión iniciada como ${user.nombre}.`;
+    await Promise.all([loadPublications(), loadUsers()]);
+}
+
+async function initializeAdmin() {
+    hidePanels();
+    try {
+        const [status, session] = await Promise.all([
+            requestJson('/api/admin/status'),
+            requestJson('/api/sesion')
+        ]);
+        setupTokenRequired = status.setupTokenRequired;
+        resetAvailable = status.resetAvailable;
+        const limits = status.limits || {};
+        if (Number.isSafeInteger(limits.maxImageBytes)) imageUploadLimitBytes = limits.maxImageBytes;
+        if (Number.isSafeInteger(limits.maxBackupImportBytes)) backupImportLimitBytes = limits.maxBackupImportBytes;
+        if (Number.isSafeInteger(limits.maxBackupExportBytes)) backupExportLimitBytes = limits.maxBackupExportBytes;
+        document.getElementById('imagen-label').textContent =
+            `Diagrama o imagen (opcional, máximo ${formatMegabytes(imageUploadLimitBytes)})`;
+        document.getElementById('respaldo-label').textContent =
+            `Importar respaldo (máximo ${formatMegabytes(backupImportLimitBytes)})`;
+        document.getElementById('export-limit').textContent = Number.isFinite(backupExportLimitBytes)
+            ? `Tamaño máximo de descarga en este hosting: ${formatMegabytes(backupExportLimitBytes)}.`
+            : 'Descarga el respaldo completo con todos los datos e imágenes vinculadas.';
+        document.getElementById('reset-availability').textContent = resetAvailable
+            ? 'Ingresa el correo administrador, el token configurado en el servidor y una contraseña nueva.'
+            : 'Esta opción requiere que el administrador del servidor configure AUTOPRO_ADMIN_RESET_TOKEN (mínimo 32 caracteres).';
+        document.getElementById('btn-admin-reset').disabled = !resetAvailable;
+        if (session.usuario && session.usuario.rol === 'Administrador') {
+            await openDashboard(session.usuario);
+        } else if (status.setupRequired) {
+            if (setupTokenRequired) {
+                document.getElementById('setup-token-container').classList.remove('hidden');
+                document.getElementById('setup-token').required = true;
+            }
+            setupPanel.classList.remove('hidden');
+        } else {
+            loginPanel.classList.remove('hidden');
+        }
+    } catch (error) {
+        showAlert(error.message);
+    }
+}
+
+document.getElementById('form-admin-setup').addEventListener('submit', async event => {
+    event.preventDefault();
+    const payload = {
+        nombre: document.getElementById('setup-nombre').value.trim(),
+        email: document.getElementById('setup-email').value.trim(),
+        password: document.getElementById('setup-password').value
+    };
+    try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (setupTokenRequired) {
+            headers['X-Autopro-Setup-Token'] = document.getElementById('setup-token').value;
+        }
+        const result = await requestJson('/api/admin/setup', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload)
+        });
+        event.currentTarget.reset();
+        await openDashboard(result.usuario);
+        showAlert('Cuenta administradora creada. Ya puedes publicar contenido.', 'success');
+    } catch (error) {
+        showAlert(error.message);
+    }
+});
+
+document.getElementById('form-usuario-admin').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const result = await requestJson('/api/admin/usuarios', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                nombre: document.getElementById('usuario-admin-nombre').value.trim(),
+                email: document.getElementById('usuario-admin-email').value.trim(),
+                password: document.getElementById('usuario-admin-password').value,
+                rol: document.getElementById('usuario-admin-rol').value
+            })
+        });
+        form.reset();
+        showAlert(`Cuenta ${result.usuario.rol} creada para ${result.usuario.nombre}.`, 'success');
+        await loadUsers();
+    } catch (error) {
+        showAlert(error.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+document.getElementById('btn-show-reset').addEventListener('click', () => {
+    resetPanel.classList.toggle('hidden');
+});
+
+resetForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = document.getElementById('btn-admin-reset');
+    button.disabled = true;
+    try {
+        const password = document.getElementById('reset-password').value;
+        if (password !== document.getElementById('reset-password-confirm').value) {
+            throw new Error('Las contraseñas no coinciden.');
+        }
+        await requestJson('/api/admin/restablecer-contrasena', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Autopro-Reset-Token': document.getElementById('reset-token').value
+            },
+            body: JSON.stringify({
+                email: document.getElementById('reset-email').value.trim(),
+                password
+            })
+        });
+        document.getElementById('admin-email').value = document.getElementById('reset-email').value.trim();
+        event.currentTarget.reset();
+        resetPanel.classList.add('hidden');
+        showAlert('Contraseña restablecida. Ya puedes iniciar sesión.', 'success');
+    } catch (error) {
+        showAlert(error.message);
+    } finally {
+        button.disabled = !resetAvailable;
+    }
+});
+
+document.getElementById('form-admin-login').addEventListener('submit', async event => {
+    event.preventDefault();
+    const payload = {
+        email: document.getElementById('admin-email').value.trim(),
+        password: document.getElementById('admin-password').value
+    };
+    try {
+        const result = await requestJson('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (result.usuario.rol !== 'Administrador') {
+            await requestJson('/api/logout', { method: 'POST' });
+            throw new Error('Esta cuenta no tiene permisos de administrador.');
+        }
+        event.currentTarget.reset();
+        await openDashboard(result.usuario);
+    } catch (error) {
+        showAlert(error.message);
+    }
+});
+
+imageInput.addEventListener('change', () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const file = imageInput.files[0];
+    if (!file) {
+        imagePreview.classList.add('hidden');
+        imagePreview.removeAttribute('src');
+        previewUrl = null;
+        return;
+    }
+    previewUrl = URL.createObjectURL(file);
+    imagePreview.src = previewUrl;
+    imagePreview.classList.remove('hidden');
+});
+
+publicationForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submitButton = document.getElementById('publicar-btn');
+    submitButton.disabled = true;
+    submitButton.textContent = 'Guardando…';
+
+    try {
+        let imagen = '';
+        const file = imageInput.files[0];
+        if (file) {
+            const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+            if (!allowedTypes.includes(file.type) || file.size > imageUploadLimitBytes) {
+                throw new Error(`Selecciona una imagen PNG, JPG, WEBP o GIF de máximo ${formatMegabytes(imageUploadLimitBytes)}.`);
+            }
+            const upload = await requestJson('/api/admin/imagenes', {
+                method: 'POST',
+                headers: { 'Content-Type': file.type },
+                body: file
+            });
+            imagen = upload.imagen;
+        }
+
+        await requestJson(editingPublicationId
+            ? `/api/admin/publicaciones/${encodeURIComponent(editingPublicationId)}`
+            : '/api/admin/publicaciones', {
+            method: editingPublicationId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                titulo: document.getElementById('publicacion-titulo').value.trim(),
+                contenido: document.getElementById('publicacion-contenido').value.trim(),
+                marca: document.getElementById('publicacion-marca').value.trim(),
+                modelo: document.getElementById('publicacion-modelo').value.trim(),
+                anio: Number(document.getElementById('publicacion-anio').value),
+                motor: document.getElementById('publicacion-motor').value.trim(),
+                modulo: document.getElementById('publicacion-modulo').value.trim(),
+                conectores: document.getElementById('publicacion-conectores').value.trim(),
+                categoria: document.getElementById('publicacion-categoria').value.trim(),
+                imagen: imagen || editingPublicationImage || ''
+            })
+        });
+        publicationForm.reset();
+        editingPublicationId = null;
+        editingPublicationImage = null;
+        document.getElementById('publicar-btn').textContent = 'Publicar en biblioteca';
+        imagePreview.classList.add('hidden');
+        imagePreview.removeAttribute('src');
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+        showAlert('Publicación guardada en la biblioteca de usuarios.', 'success');
+        await loadPublications();
+    } catch (error) {
+        showAlert(error.message);
+    } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = editingPublicationId ? 'Guardar cambios' : 'Publicar en biblioteca';
+    }
+});
+
+document.getElementById('admin-logout').addEventListener('click', async () => {
+    try {
+        await requestJson('/api/logout', { method: 'POST' });
+        await initializeAdmin();
+        showAlert('Sesión cerrada.', 'success');
+    } catch (error) {
+        showAlert(error.message);
+    }
+});
+
+document.getElementById('exportar-backup').addEventListener('click', async event => {
+    event.preventDefault();
+    try {
+        const response = await fetch('/api/admin/exportar');
+        if (!response.ok) {
+            let result = {};
+            try {
+                result = await response.json();
+            } catch {
+                result = {};
+            }
+            throw new Error(result.error || 'No se pudo descargar el respaldo.');
+        }
+        const blob = await response.blob();
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const filename = disposition.match(/filename="([^"]+)"/i)?.[1] || 'autopro-respaldo.zip';
+        const downloadUrl = URL.createObjectURL(blob);
+        const downloadLink = document.createElement('a');
+        downloadLink.href = downloadUrl;
+        downloadLink.download = filename;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        downloadLink.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    } catch (error) {
+        showAlert(error.message);
+    }
+});
+
+document.getElementById('form-importar').addEventListener('submit', async event => {
+    event.preventDefault();
+    const file = document.getElementById('archivo-respaldo').files[0];
+    if (!file || !file.name.toLowerCase().endsWith('.zip') || file.size > backupImportLimitBytes) {
+        showAlert(`Selecciona un archivo ZIP de respaldo de máximo ${formatMegabytes(backupImportLimitBytes)}.`);
+        return;
+    }
+    if (!window.confirm('La importación reemplazará todas las cuentas, registros y publicaciones actuales. ¿Continuar?')) {
+        return;
+    }
+
+    const button = document.getElementById('importar-btn');
+    button.disabled = true;
+    try {
+        const response = await fetch('/api/admin/importar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/zip' },
+            body: file
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'No se pudo importar el respaldo.');
+
+        event.currentTarget.reset();
+        await initializeAdmin();
+        showAlert(`Respaldo restaurado: ${result.publicaciones} publicaciones y ${result.imagenes} imágenes. Inicia sesión nuevamente.`, 'success');
+    } catch (error) {
+        showAlert(error.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+document.addEventListener('DOMContentLoaded', initializeAdmin);
