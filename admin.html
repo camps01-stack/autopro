@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración | Autopro</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="site-background text-slate-900 font-sans antialiased">
+    <main class="admin-main max-w-4xl mx-auto px-6 py-10">
+        <header class="site-header flex items-center justify-between mb-10 p-4 rounded-2xl border">
+            <a href="/" class="brand-lockup">
+                <span class="brand-symbol"><i class="fa-solid fa-car-side"></i></span>
+                <span class="brand-wordmark">AUTOPRO.</span>
+            </a>
+            <a href="/" class="text-sm font-semibold text-slate-600 hover:text-slate-900">Ver sitio</a>
+        </header>
+
+        <div id="admin-alert" class="hidden mb-6 p-4 rounded-xl text-sm font-semibold" role="status"></div>
+
+        <section id="admin-setup" class="hidden bg-white p-7 sm:p-9 rounded-3xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Configuración inicial</span>
+            <h1 class="text-3xl font-extrabold mt-2 mb-3">Crear administrador</h1>
+            <p class="text-sm text-slate-600 mb-7">Configura la primera cuenta administradora. Después de crearla, esta configuración quedará cerrada.</p>
+            <form id="form-admin-setup" class="space-y-4">
+                <div>
+                    <label for="setup-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
+                    <input id="setup-nombre" type="text" required maxlength="100" autocomplete="name" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label for="setup-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo administrador</label>
+                    <input id="setup-email" type="email" required autocomplete="email" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label for="setup-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Contraseña (mínimo 6 caracteres)</label>
+                    <input id="setup-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div id="setup-token-container" class="hidden">
+                    <label for="setup-token" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Token temporal de configuración</label>
+                    <input id="setup-token" type="password" autocomplete="off" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-4 rounded-xl text-sm font-semibold text-slate-900 bg-[#a3e635] hover:bg-[#bdf043]">
+                    Crear cuenta administradora
+                </button>
+            </form>
+        </section>
+
+        <section id="admin-login" class="hidden bg-white p-7 sm:p-9 rounded-3xl border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Acceso privado</span>
+            <h1 class="text-3xl font-extrabold mt-2 mb-3">Administración Autopro</h1>
+            <p class="text-sm text-slate-600 mb-7">Inicia sesión con tu cuenta administradora para gestionar el contenido del sitio.</p>
+            <form id="form-admin-login" class="space-y-4">
+                <div>
+                    <label for="admin-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo electrónico</label>
+                    <input id="admin-email" type="email" required autocomplete="username" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label for="admin-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Contraseña</label>
+                    <input id="admin-password" type="password" required autocomplete="current-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-4 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">
+                    Iniciar sesión
+                </button>
+            </form>
+
+            <button id="btn-show-reset" type="button" class="mt-4 text-sm font-semibold text-slate-600 underline hover:text-slate-900">
+                ¿Olvidaste tu contraseña?
+            </button>
+            <div id="admin-reset-panel" class="hidden mt-6 border-t border-slate-200 pt-6">
+                <h2 class="text-xl font-bold mb-2">Restablecer contraseña</h2>
+                <p id="reset-availability" class="text-sm text-slate-600 mb-4"></p>
+                <form id="form-admin-reset" class="space-y-4">
+                    <div>
+                        <label for="reset-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo administrador</label>
+                        <input id="reset-email" type="email" required autocomplete="username" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="reset-token" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Token temporal del servidor</label>
+                        <input id="reset-token" type="password" required autocomplete="off" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="reset-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nueva contraseña (6 a 128 caracteres)</label>
+                        <input id="reset-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="reset-password-confirm" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Confirmar nueva contraseña</label>
+                        <input id="reset-password-confirm" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <button id="btn-admin-reset" type="submit" class="w-full py-4 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50">
+                        Guardar nueva contraseña
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <section id="admin-dashboard" class="hidden">
+            <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Panel privado</span>
+                    <h1 class="text-3xl font-extrabold mt-2">Administrar contenido</h1>
+                    <p id="admin-welcome" class="text-sm text-slate-600 mt-2"></p>
+                </div>
+                <button id="admin-logout" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-white">
+                    Cerrar sesión
+                </button>
+            </div>
+
+            <div class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mb-8">
+                <h2 class="text-xl font-bold mb-2">Crear publicación técnica</h2>
+                <p class="text-sm text-slate-600 mb-6">La publicación estará disponible en modo de solo lectura para los usuarios que inicien sesión.</p>
+                <form id="form-publicacion" class="space-y-4">
+                    <div>
+                        <label for="publicacion-titulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Título</label>
+                        <input id="publicacion-titulo" type="text" required maxlength="150" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="publicacion-marca" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Marca</label>
+                            <input id="publicacion-marca" type="text" required maxlength="100" placeholder="Ej. Toyota" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="publicacion-modelo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Modelo</label>
+                            <input id="publicacion-modelo" type="text" required maxlength="100" placeholder="Ej. Corolla" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="publicacion-anio" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Año</label>
+                            <input id="publicacion-anio" type="number" required min="1886" max="2100" step="1" placeholder="Ej. 2020" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="publicacion-motor" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Motor</label>
+                            <input id="publicacion-motor" type="text" required maxlength="100" placeholder="Ej. 2.0L, código de motor" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="publicacion-modulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Módulo</label>
+                            <input id="publicacion-modulo" type="text" required maxlength="100" placeholder="Ej. ECM, ABS, BCM" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="publicacion-categoria" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Categoría</label>
+                            <input id="publicacion-categoria" type="text" required maxlength="100" placeholder="Ej. Sistema de frenos" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label for="publicacion-conectores" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Conectores y pines</label>
+                        <textarea id="publicacion-conectores" required maxlength="2000" rows="3" placeholder="Identificación del conector, pines, colores de cable y notas." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
+                    </div>
+                    <div>
+                        <label for="publicacion-contenido" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Procedimiento e información técnica</label>
+                        <textarea id="publicacion-contenido" required maxlength="10000" rows="6" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
+                    </div>
+                    <div>
+                        <label id="imagen-label" for="publicacion-imagen" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Diagrama o imagen (opcional, máximo 5 MB)</label>
+                        <input id="publicacion-imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="block w-full text-sm text-slate-600 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold">
+                        <img id="imagen-preview" class="hidden mt-4 max-h-64 rounded-xl" alt="Vista previa de imagen">
+                    </div>
+                    <button id="publicar-btn" type="submit" class="w-full py-4 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">
+                        Publicar en biblioteca
+                    </button>
+                </form>
+            </div>
+
+            <section>
+                <h2 class="text-xl font-bold mb-4">Publicaciones actuales</h2>
+                <div id="lista-publicaciones" class="space-y-4"></div>
+            </section>
+
+            <section class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mt-10">
+                <h2 class="text-xl font-bold mb-2">Registrar usuarios</h2>
+                <p class="text-sm text-slate-600 mb-6">Crea cuentas básicas o agrega otros administradores. Solo un administrador puede usar este formulario.</p>
+                <form id="form-usuario-admin" class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="usuario-admin-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
+                        <input id="usuario-admin-nombre" type="text" required maxlength="100" autocomplete="name" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="usuario-admin-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo</label>
+                        <input id="usuario-admin-email" type="email" required autocomplete="email" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="usuario-admin-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Contraseña (mínimo 6 caracteres)</label>
+                        <input id="usuario-admin-password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="usuario-admin-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Tipo de cuenta</label>
+                        <select id="usuario-admin-rol" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                            <option value="Técnico">Usuario básico: Técnico</option>
+                            <option value="Dueño de taller">Usuario básico: Dueño de taller</option>
+                            <option value="Aprendiz">Usuario básico: Aprendiz</option>
+                            <option value="Administrador">Administrador</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="sm:col-span-2 w-full py-3 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">
+                        Crear cuenta
+                    </button>
+                </form>
+                <h3 class="font-bold mt-8 mb-3">Cuentas registradas</h3>
+                <div id="lista-usuarios" class="space-y-2"></div>
+            </section>
+
+            <section class="bg-slate-900 text-white p-7 rounded-3xl mt-10">
+                <h2 class="text-xl font-bold mb-2">Respaldo de datos</h2>
+                <p class="text-sm text-slate-300 mb-5">
+                    El ZIP incluye el JSON completo, cuentas con hashes de contraseña (nunca contraseñas en texto plano),
+                    registros de clientes, publicaciones e imágenes vinculadas.
+                </p>
+                <a id="exportar-backup" href="/api/admin/exportar" class="inline-flex px-4 py-3 rounded-xl text-sm font-semibold text-slate-900 bg-[#a3e635] hover:bg-[#bdf043]">
+                    Exportar respaldo ZIP
+                </a>
+                <p id="export-limit" class="text-xs text-slate-400 mt-2">Descarga el respaldo completo con todos los datos e imágenes vinculadas.</p>
+                <form id="form-importar" class="mt-7 pt-6 border-t border-slate-700 space-y-3">
+                    <label id="respaldo-label" for="archivo-respaldo" class="block text-xs font-bold uppercase tracking-wider text-slate-300">
+                        Importar respaldo (máximo 50 MB)
+                    </label>
+                    <input id="archivo-respaldo" type="file" accept=".zip,application/zip" required class="block w-full text-sm text-slate-300 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-white file:text-slate-900 file:font-semibold">
+                    <p class="text-xs text-slate-400">
+                        La importación reemplaza los datos actuales. El respaldo debe incluir tu cuenta administradora.
+                    </p>
+                    <button id="importar-btn" type="submit" class="px-4 py-3 rounded-xl text-sm font-semibold bg-white text-slate-900 hover:bg-slate-100">
+                        Importar y reemplazar datos
+                    </button>
+                </form>
+            </section>
+        </section>
+    </main>
+    <script src="admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+{
+  "temasRecientes": [
+    {
+      "id": "T-01",
+      "titulo": "Falla de encendido",
+      "categoria": "Sistema de Ignición",
+      "estado": "Óptimo",
+      "ultimaRevision": "Hoy, 10:42 AM"
+    },
+    {
+      "id": "T-02",
+      "titulo": "Cambio de aceite",
+      "categoria": "Mantenimiento Preventivo",
+      "estado": "Óptimo",
+      "ultimaRevision": "Ayer"
+    },
+    {
+      "id": "T-03",
+      "titulo": "Sensores ABS",
+      "categoria": "Frenos y Seguridad",
+      "estado": "Revisar pronto",
+      "ultimaRevision": "Hace 2 días"
+    }
+  ],
+  "modulosTecnicos": [
+    {
+      "id": "MOD-101",
+      "titulo": "Mantenimiento preventivo",
+      "descripcion": "Intervalos, inspecciones y buenas prácticas para cada sistema.",
+      "tipo": "Ficha técnica"
+    },
+    {
+      "id": "MOD-102",
+      "titulo": "Seguridad y revisión",
+      "descripcion": "Puntos de control para entregar vehículos con confianza.",
+      "tipo": "Checklist"
+    }
+  ],
+  "informacionContacto": {
+    "telefono": "+58 424 495 9751",
+    "email": "campsalejandro01@gmail.com",
+    "whatsapp": "+58 424 495 9751",
+    "direccion": "Venezuela",
+    "horario": "Lun a Sab · 8:00 a 18:00 hrs"
+  },
+  "registros": [],
+  "publicaciones": [],
+  "usuarios": [
+    {
+      "id": "b30fe076-54b7-4061-a515-22db34a87a0b",
+      "nombre": "Luis Campos",
+      "email": "campsalejandro01@gmail.com",
+      "rol": "Administrador",
+      "passwordSalt": "f49028cbd3f945d0a3fba2d8b2779606",
+      "passwordHash": "516ddc1a55e298e83354649085f32d923525fd0893c23a7767bcad4e47e1d3a42deb2ac2ecf35679b54108927350fd640384bba7a5acce4603ce4624b8713050",
+      "fechaRegistro": "2026-11-25T20:23:20.431Z"
+    }
+  ]
+}

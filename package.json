@@ -1,0 +1,14 @@
+{
+  "name": "autopro",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

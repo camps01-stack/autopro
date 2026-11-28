@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Autopro | Asistencia Técnica Automotriz</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- FontAwesome para iconos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Estilos personalizados -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="site-background text-slate-900 font-sans antialiased">
+
+    <!-- HEADER / NAVEGACIÓN -->
+    <header class="site-header sticky top-0 z-50 border-b">
+        <div class="home-header-inner mx-auto px-6 h-20 flex items-center justify-between">
+            <div class="brand-lockup">
+                <div class="brand-symbol">
+                    <i class="fa-solid fa-car-side text-sm"></i>
+                </div>
+                <span class="brand-wordmark">AUTOPRO.</span>
+            </div>
+            <a href="/acceso.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-sm">
+                <i class="fa-solid fa-right-to-bracket"></i>
+                <span>Portal técnico</span>
+            </a>
+        </div>
+    </header>
+
+    <main class="home-main mx-auto px-6 pb-24">
+
+        <!-- SECCIÓN HERO -->
+        <section class="home-hero pt-8 pb-12">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-slate-200/85 text-xs font-semibold text-slate-700 mb-6 shadow-xs">
+                <span class="w-2 h-2 rounded-full bg-[#a3e635] animate-pulse"></span>
+                CONOCIMIENTO PARA EL TALLER MODERNO
+            </div>
+            
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight leading-[1.1] mb-6">
+                Información técnica. <span class="text-slate-700">Diagnósticos con criterio.</span>
+            </h1>
+            
+            <p class="text-base text-slate-600 mb-8 leading-relaxed font-normal">
+                Una guía informativa para técnicos automotrices: procedimientos, criterios de diagnóstico y buenas prácticas para resolver fallas con mayor precisión.
+            </p>
+
+            <a href="/acceso.html" class="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-4 rounded-2xl text-base font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-lg shadow-slate-900/10 transition-all">
+                <span>Acceder a la biblioteca</span>
+                <i class="fa-solid fa-arrow-right text-sm"></i>
+            </a>
+        </section>
+
+        <!-- TARJETA INTERACTIVA / HISTORIAL DINÁMICO -->
+        <section class="my-6">
+            <div class="flex items-center gap-2 mb-4 text-xs font-semibold text-slate-500 uppercase tracking-widest">
+                <div class="flex -space-x-2">
+                    <span class="w-6 h-6 rounded-full bg-amber-200 border-2 border-[#f3f4ed] flex items-center justify-center text-[10px] font-bold">LM</span>
+                    <span class="w-6 h-6 rounded-full bg-sky-200 border-2 border-[#f3f4ed] flex items-center justify-center text-[10px] font-bold">JR</span>
+                    <span class="w-6 h-6 rounded-full bg-emerald-200 border-2 border-[#f3f4ed] flex items-center justify-center text-[10px] font-bold">AC</span>
+                </div>
+                <span>+2,400 técnicos que aprenden</span>
+            </div>
+
+            <!-- Tarjeta Oscura Estilo App -->
+            <div class="bg-slate-900 text-white rounded-3xl p-6 shadow-xl border border-slate-800">
+                <div class="flex items-center justify-between mb-6">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Historial de Búsqueda</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#a3e635]/10 text-[#a3e635] border border-[#a3e635]/20">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#a3e635]"></span>
+                        En línea
+                    </span>
+                </div>
+
+                <div class="flex items-start justify-between mb-6">
+                    <div>
+                        <span class="text-xs text-slate-400 block mb-1">Consultas recientes</span>
+                        <h3 class="text-2xl font-bold tracking-tight text-white">Tus temas guardados</h3>
+                    </div>
+                    <div class="w-16 h-16 rounded-full border-4 border-slate-800 flex items-center justify-center text-sm font-bold text-[#a3e635]">
+                        87%
+                    </div>
+                </div>
+
+                <!-- Lista inyectada dinámicamente desde data.json -->
+                <div id="lista-temas" class="grid gap-x-6 sm:grid-cols-2 mb-6">
+                    <!-- Contenido JS -->
+                </div>
+
+                <div class="pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+                    <span>Última revisión</span>
+                    <span class="font-medium text-slate-200">Hoy, 10:42 AM</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- PASOS (01, 02, 03) -->
+        <section class="my-16">
+            <span class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2 block">Simple y transparente</span>
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-8">De la duda a la solución.</h2>
+            <p class="text-slate-600 mb-8">Te acompañamos en cada paso para que tomes decisiones con información, no con suposiciones.</p>
+
+            <div class="grid gap-4 md:grid-cols-3">
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
+                    <span class="text-2xl font-black text-[#84cc16] mb-2 block">01</span>
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">Cuéntanos</h3>
+                    <p class="text-sm text-slate-600">Describe el síntoma o el servicio que buscas.</p>
+                </div>
+
+                <div class="bg-slate-900 text-white p-6 rounded-3xl shadow-xl">
+                    <span class="text-2xl font-black text-[#a3e635] mb-2 block">02</span>
+                    <h3 class="text-lg font-bold text-white mb-1">Diagnosticamos</h3>
+                    <p class="text-sm text-slate-300">Un técnico revisa tu auto con herramientas precisas.</p>
+                </div>
+
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
+                    <span class="text-2xl font-black text-[#84cc16] mb-2 block">03</span>
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">Decides</h3>
+                    <p class="text-sm text-slate-600">Recibes una recomendación clara y sin presión.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- MÓDULOS PRINCIPALES -->
+        <section class="my-16">
+            <span class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2 block">Módulo principal</span>
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-8">Herramientas de conocimiento para el trabajo diario.</h2>
+            
+            <div id="contenedor-modulos" class="space-y-4">
+                <!-- Inyectado por JS -->
+            </div>
+        </section>
+
+        <!-- FORMULARIO DE REGISTRO / CTA FINAL -->
+        <section id="registro" class="bg-[#a3e635] text-slate-900 p-8 rounded-3xl shadow-lg my-16">
+            <div class="mb-6">
+                <span class="text-xs font-bold uppercase tracking-widest text-slate-800 mb-2 block">Únete a la comunidad técnica</span>
+                <h2 class="text-3xl font-black tracking-tight mb-3">Aprende, comparte y repara mejor.</h2>
+                <p class="text-sm text-slate-800 leading-relaxed">Regístrate para recibir nuevos artículos, casos de diagnóstico y recursos para el taller.</p>
+                <div class="mt-4 inline-flex items-center gap-1.5 text-xs font-bold bg-white/60 px-3 py-1 rounded-full">
+                    <i class="fa-solid fa-star text-slate-900"></i>
+                    <span>4.9/5 en atención al cliente</span>
+                </div>
+            </div>
+
+            <!-- Alerta dinámica -->
+            <div id="alerta-form" class="hidden mb-4 p-3 rounded-xl text-xs font-semibold"></div>
+
+            <form id="form-contacto" class="space-y-4 bg-white p-6 rounded-2xl shadow-sm">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
+                    <input type="text" id="nombre" required placeholder="Tu nombre" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Teléfono</label>
+                    <input type="tel" id="telefono" required placeholder="+52 55 0000 0000" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">¿Qué tema te interesa?</label>
+                    <select id="servicio" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        <option value="">Selecciona un servicio</option>
+                        <option value="Climatización y AC">Climatización y AC</option>
+                        <option value="Sistemas Electrónicos / ECU">Sistemas Electrónicos / ECU</option>
+                        <option value="Mantenimiento Preventivo">Mantenimiento Preventivo</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full py-4 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-all flex items-center justify-center gap-2 shadow-md">
+                    <span>Recibir recursos técnicos</span>
+                    <i class="fa-solid fa-arrow-right text-xs"></i>
+                </button>
+                <p class="text-center text-[11px] text-slate-400 mt-2">Te responderemos en menos de 2 horas hábiles.</p>
+            </form>
+        </section>
+
+        <section class="my-16">
+            <div id="contacto-info" class="space-y-4">
+                <!-- Información de contacto inyectada por JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 py-12">
+        <div class="home-footer-inner mx-auto px-6">
+            <span class="font-extrabold text-slate-900 block mb-2">AUTOPRO.</span>
+            <p class="text-sm text-slate-600 mb-4">Asistencia técnica que te lleva más lejos.</p>
+            <div class="flex flex-col gap-2 text-xs text-slate-500">
+                <span>Tel: +52 55 1234 5678</span>
+                <span>Email: hola@autopro.mx</span>
+            </div>
+            <a href="/admin.html" class="inline-block text-xs text-slate-500 underline mt-4">Administración</a>
+            <a href="/acceso.html" class="inline-block text-xs text-slate-500 underline mt-4 ml-4">Portal de usuarios</a>
+            <p class="text-xs text-slate-400 mt-4">&copy; 2026 Autopro</p>
+        </div>
+    </footer>
+
+    <!-- Script principal -->
+    <script src="app.js"></script>
+</body>
+</html>

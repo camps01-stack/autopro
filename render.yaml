@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: autopro
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: autopro-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: AUTOPRO_DATA_DIR
+        value: /var/data
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: AUTOPRO_ADMIN_SETUP_TOKEN
+        sync: false

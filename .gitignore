@@ -1,0 +1,18 @@
+data.json
+uploads/
+node_modules/
+.env
+.env.*
+!.env.example
+autopro-respaldo-*.zip
+index.rar
+.vercel/
+backups/
+*.zip
+*.log
+*.tmp
+git status --short
+git add .
+git status --short
+git commit -m "Preparar Autopro para Vercel" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+git push -u origin master
