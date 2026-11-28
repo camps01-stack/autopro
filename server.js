@@ -23,8 +23,13 @@ const dataDirectory = path.resolve(process.env.AUTOPRO_DATA_DIR || __dirname);
 const dataFile = path.join(dataDirectory, 'data.json');
 const uploadDirectory = path.join(dataDirectory, 'uploads');
 const seedDataFile = path.join(__dirname, 'data.seed.json');
-const supabaseUrl = process.env.SUPABASE_URL ? process.env.SUPABASE_URL.replace(/\/+$/, '') : '';
-const supabaseServiceKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const localPreviewMode = process.env.AUTOPRO_LOCAL_PREVIEW === '1' && process.env.VERCEL !== '1';
+const supabaseUrl = !localPreviewMode && process.env.SUPABASE_URL
+    ? process.env.SUPABASE_URL.replace(/\/+$/, '')
+    : '';
+const supabaseServiceKey = localPreviewMode
+    ? ''
+    : process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const supabaseEnabled = Boolean(supabaseUrl && supabaseServiceKey);
 const vercelDeployment = process.env.VERCEL === '1';
 const vercelRequestLimit = 4 * 1024 * 1024;
@@ -1487,7 +1492,7 @@ async function startServer() {
         }
     }
 
-    const host = process.env.HOST || '127.0.0.1';
+    const host = process.env.HOST || '0.0.0.0';
     http.createServer((request, response) => {
         handleRequest(request, response).catch(error => {
             console.error('Error en la solicitud:', error);
