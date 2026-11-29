@@ -74,9 +74,9 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 
 ### 1. Preparar GitHub
 
-1. El remoto `origin` ya está configurado para `https://github.com/camps01-stack/autopro.git` y la rama local es `master`.
-2. El commit local `fa008e2` contiene los archivos de publicación. Para subirlo, inicia sesión en GitHub desde VS Code y ejecuta `git push -u origin master`.
-3. Si GitHub muestra un error de autenticación, vuelve a iniciar sesión y repite el `push`. No subas `.env`, `data.json`, `uploads/`, respaldos ZIP ni `node_modules/`; el `.gitignore` los excluye.
+1. El remoto `origin` apunta a `https://github.com/camps01-stack/autopro.git`; la rama `master` ya está publicada.
+2. Para publicar cambios futuros, revisa `git status --short`, agrega solo los archivos revisados, crea un commit y ejecuta `git push origin master`.
+3. No subas `.env`, `data.json`, `uploads/`, respaldos ZIP ni `node_modules/`; `.gitignore` los excluye. `.env.example` debe conservar valores de muestra, nunca credenciales reales.
 
 ### 2. Preparar Supabase
 
