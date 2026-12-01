@@ -48,10 +48,14 @@ create table if not exists public.autopro_usuarios (
     nombre text not null check (char_length(nombre) between 1 and 100),
     email text not null,
     rol text not null check (rol in ('Administrador', 'Técnico', 'Dueño de taller', 'Aprendiz')),
+    activo boolean not null default true,
     password_salt text not null,
     password_hash text not null,
     created_at timestamptz not null default now()
 );
+
+alter table public.autopro_usuarios
+    add column if not exists activo boolean not null default true;
 
 create unique index if not exists autopro_usuarios_email_lower_unique
 on public.autopro_usuarios (lower(email));
@@ -117,13 +121,14 @@ begin
     from jsonb_array_elements(coalesce(p_state -> 'publicaciones', '[]'::jsonb)) as publications(item);
 
     insert into public.autopro_usuarios (
-        id, nombre, email, rol, password_salt, password_hash, created_at
+        id, nombre, email, rol, activo, password_salt, password_hash, created_at
     )
     select
         (item ->> 'id')::uuid,
         item ->> 'nombre',
         lower(item ->> 'email'),
         item ->> 'rol',
+        coalesce((item ->> 'activo')::boolean, true),
         item ->> 'passwordSalt',
         item ->> 'passwordHash',
         coalesce((item ->> 'fechaRegistro')::timestamptz, now())

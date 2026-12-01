@@ -224,7 +224,7 @@ async function readDataFromSupabase() {
     const [stateRows, publications, users] = await Promise.all([
         supabaseRequest('/rest/v1/autopro_app_state?id=eq.main&select=payload'),
         supabaseRequest('/rest/v1/autopro_publicaciones?select=*&order=created_at.desc'),
-        supabaseRequest('/rest/v1/autopro_usuarios?select=id,nombre,email,rol,password_salt,password_hash,created_at')
+        supabaseRequest('/rest/v1/autopro_usuarios?select=id,nombre,email,rol,activo,password_salt,password_hash,created_at')
     ]);
     let statePayload;
     if (stateRows.length) {
@@ -242,6 +242,7 @@ async function readDataFromSupabase() {
             nombre: user.nombre,
             email: user.email,
             rol: user.rol,
+            activo: user.activo !== false,
             passwordSalt: user.password_salt,
             passwordHash: user.password_hash,
             fechaRegistro: user.created_at
@@ -295,6 +296,7 @@ function publicUser(user) {
         nombre: user.nombre,
         email: user.email,
         rol: user.rol,
+        activo: user.activo !== false,
         fechaRegistro: user.fechaRegistro
     };
 }
@@ -388,6 +390,7 @@ async function createUser(userInput, firstAdmin = false) {
             nombre: userInput.nombre,
             email: userInput.email,
             rol: userInput.rol,
+            activo: true,
             ...credentials,
             fechaRegistro: new Date().toISOString()
         };
@@ -440,7 +443,8 @@ async function revokeUserSessions(user) {
         return;
     }
     for (const [token, session] of sessions) {
-        if (session.user.email.toLowerCase() === user.email.toLowerCase()) {
+        if (session.user.id === user.id
+            || session.user.email.toLowerCase() === user.email.toLowerCase()) {
             sessions.delete(token);
         }
     }
@@ -608,7 +612,7 @@ async function verifyCredentials(email, password) {
     const passwordHash = await scrypt(password, salt, 64);
     const validHash = expectedHash.length === passwordHash.length
         && timingSafeEqual(passwordHash, expectedHash);
-    return user && validHash ? user : null;
+    return user && user.activo !== false && validHash ? user : null;
 }
 
 function validEmail(email) {
@@ -942,6 +946,104 @@ async function handleRequest(request, response) {
             } else {
                 console.error('No se pudo crear la cuenta:', error);
                 sendJson(response, 500, { error: 'No se pudo crear la cuenta.' });
+            }
+        }
+        return;
+    }
+
+    const adminUserMatch = pathname.match(/^\/api\/admin\/usuarios\/([a-f0-9-]+)$/i);
+    if (adminUserMatch && ['PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+        const session = await getSession(request);
+        if (!session || session.user.rol !== 'Administrador') {
+            sendJson(response, 403, { error: 'Se requiere una sesión de administrador.' });
+            return;
+        }
+        const userId = adminUserMatch[1];
+        if (userId === session.user.id) {
+            sendJson(response, 409, { error: 'No puedes modificar ni eliminar tu propia cuenta administradora.' });
+            return;
+        }
+
+        let input = {};
+        if (request.method !== 'DELETE') {
+            try {
+                input = await readRequestBody(request);
+            } catch (error) {
+                sendJson(response, error.statusCode || 400, {
+                    error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+                });
+                return;
+            }
+            if (!input || typeof input !== 'object' || Array.isArray(input)) {
+                sendJson(response, 400, { error: 'Los datos de la cuenta no son válidos.' });
+                return;
+            }
+        }
+
+        let updatedUser;
+        try {
+            updatedUser = await updateData(async data => {
+                const users = Array.isArray(data.usuarios) ? data.usuarios : [];
+                const user = users.find(item => item.id === userId);
+                if (!user) {
+                    const error = new Error('No se encontró la cuenta solicitada.');
+                    error.statusCode = 404;
+                    throw error;
+                }
+
+                if (request.method === 'PUT') {
+                    const nombre = typeof input.nombre === 'string' ? input.nombre.trim() : '';
+                    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+                    const rol = input.rol;
+                    const password = typeof input.password === 'string' ? input.password : '';
+                    if (!nombre || nombre.length > 100 || !validEmail(email)
+                        || !['Administrador', 'Técnico', 'Dueño de taller', 'Aprendiz'].includes(rol)
+                        || (password && (password.length < 6 || password.length > 128))) {
+                        const error = new Error('Revisa el nombre, el correo, el tipo de cuenta y la contraseña (si la cambias, debe tener de 6 a 128 caracteres).');
+                        error.statusCode = 400;
+                        throw error;
+                    }
+                    if (users.some(item => item.id !== userId && item.email.toLowerCase() === email)) {
+                        const error = new Error('Ya existe una cuenta con ese correo electrónico.');
+                        error.statusCode = 409;
+                        throw error;
+                    }
+                    user.nombre = nombre;
+                    user.email = email;
+                    user.rol = rol;
+                    if (password) Object.assign(user, await passwordCredentials(password));
+                } else if (request.method === 'PATCH') {
+                    if (typeof input.activo !== 'boolean') {
+                        const error = new Error('El estado de la cuenta no es válido.');
+                        error.statusCode = 400;
+                        throw error;
+                    }
+                    user.activo = input.activo;
+                } else {
+                    data.usuarios = users.filter(item => item.id !== userId);
+                }
+
+                const activeAdminRemains = (data.usuarios || []).some(item =>
+                    item.rol === 'Administrador' && item.activo !== false
+                );
+                if (!activeAdminRemains) {
+                    const error = new Error('Debe permanecer al menos una cuenta administradora activa.');
+                    error.statusCode = 409;
+                    throw error;
+                }
+                return user;
+            });
+            await revokeUserSessions(updatedUser);
+            sendJson(response, 200, {
+                ok: true,
+                ...(request.method === 'DELETE' ? {} : { usuario: publicUser(updatedUser) })
+            });
+        } catch (error) {
+            if ([400, 404, 409].includes(error.statusCode)) {
+                sendJson(response, error.statusCode, { error: error.message });
+            } else {
+                console.error('No se pudo administrar la cuenta:', error);
+                sendJson(response, 500, { error: 'No se pudo completar la operación sobre la cuenta.' });
             }
         }
         return;
