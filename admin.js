@@ -15,6 +15,7 @@ let setupTokenRequired = false;
 let resetAvailable = false;
 let editingPublicationId = null;
 let editingPublicationImage = null;
+let currentAdminId = null;
 let imageUploadLimitBytes = 5 * megabyte;
 let backupImportLimitBytes = 50 * megabyte;
 let backupExportLimitBytes = Infinity;
@@ -150,14 +151,84 @@ async function loadUsers() {
     usersList.replaceChildren();
     users.forEach(user => {
         const row = document.createElement('div');
-        row.className = 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 p-3 rounded-xl bg-slate-50 text-sm';
+        row.className = 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-xl bg-slate-50 text-sm';
+        const information = document.createElement('div');
+        information.className = 'min-w-0';
         const name = document.createElement('span');
         name.className = 'font-semibold text-slate-800';
         name.textContent = `${user.nombre} · ${user.rol}`;
         const email = document.createElement('span');
         email.className = 'text-slate-500';
         email.textContent = user.email;
-        row.append(name, email);
+        const status = document.createElement('span');
+        status.className = `ml-2 text-xs font-semibold ${user.activo === false ? 'text-red-700' : 'text-emerald-700'}`;
+        status.textContent = user.activo === false ? 'Suspendida' : 'Activa';
+        information.append(name, status, document.createElement('br'), email);
+
+        const actions = document.createElement('div');
+        actions.className = 'flex flex-wrap gap-2';
+        if (user.id !== currentAdminId) {
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100';
+            editButton.textContent = 'Editar';
+            editButton.addEventListener('click', () => {
+                document.getElementById('editar-usuario-id').value = user.id;
+                document.getElementById('editar-usuario-nombre').value = user.nombre;
+                document.getElementById('editar-usuario-email').value = user.email;
+                document.getElementById('editar-usuario-rol').value = user.rol;
+                document.getElementById('editar-usuario-password').value = '';
+                document.getElementById('form-editar-usuario').classList.remove('hidden');
+                document.getElementById('form-editar-usuario').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+
+            const statusButton = document.createElement('button');
+            statusButton.type = 'button';
+            statusButton.className = `px-3 py-2 rounded-lg text-xs font-semibold ${
+                user.activo === false
+                    ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                    : 'text-amber-700 bg-amber-50 hover:bg-amber-100'
+            }`;
+            statusButton.textContent = user.activo === false ? 'Reactivar' : 'Suspender';
+            statusButton.addEventListener('click', async () => {
+                const suspend = user.activo !== false;
+                const action = suspend ? 'suspender' : 'reactivar';
+                if (!window.confirm(`¿Deseas ${action} la cuenta de ${user.nombre}?`)) return;
+                try {
+                    await requestJson(`/api/admin/usuarios/${encodeURIComponent(user.id)}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ activo: !suspend })
+                    });
+                    showAlert(`Cuenta ${suspend ? 'suspendida' : 'reactivada'}.`, 'success');
+                    await loadUsers();
+                } catch (error) {
+                    showAlert(error.message);
+                }
+            });
+
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100';
+            deleteButton.textContent = 'Eliminar';
+            deleteButton.addEventListener('click', async () => {
+                if (!window.confirm(`¿Eliminar permanentemente la cuenta de ${user.nombre} (${user.email})?`)) return;
+                try {
+                    await requestJson(`/api/admin/usuarios/${encodeURIComponent(user.id)}`, { method: 'DELETE' });
+                    showAlert('Cuenta eliminada.', 'success');
+                    await loadUsers();
+                } catch (error) {
+                    showAlert(error.message);
+                }
+            });
+            actions.append(editButton, statusButton, deleteButton);
+        } else {
+            const selfLabel = document.createElement('span');
+            selfLabel.className = 'text-xs text-slate-500';
+            selfLabel.textContent = 'Tu cuenta';
+            actions.appendChild(selfLabel);
+        }
+        row.append(information, actions);
         usersList.appendChild(row);
     });
     if (!users.length) {
@@ -171,6 +242,7 @@ async function loadUsers() {
 async function openDashboard(user) {
     hidePanels();
     dashboardPanel.classList.remove('hidden');
+    currentAdminId = user.id;
     document.getElementById('admin-welcome').textContent = `Sesión iniciada como ${user.nombre}.`;
     await Promise.all([loadPublications(), loadUsers()]);
 }
@@ -264,6 +336,40 @@ document.getElementById('form-usuario-admin').addEventListener('submit', async e
     } finally {
         button.disabled = false;
     }
+});
+
+document.getElementById('form-editar-usuario').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const password = document.getElementById('editar-usuario-password').value;
+        await requestJson(`/api/admin/usuarios/${encodeURIComponent(document.getElementById('editar-usuario-id').value)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                nombre: document.getElementById('editar-usuario-nombre').value.trim(),
+                email: document.getElementById('editar-usuario-email').value.trim(),
+                rol: document.getElementById('editar-usuario-rol').value,
+                ...(password ? { password } : {})
+            })
+        });
+        form.reset();
+        form.classList.add('hidden');
+        showAlert('Cuenta actualizada. La persona deberá iniciar sesión nuevamente.', 'success');
+        await loadUsers();
+    } catch (error) {
+        showAlert(error.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+document.getElementById('cancelar-edicion-usuario').addEventListener('click', () => {
+    const form = document.getElementById('form-editar-usuario');
+    form.reset();
+    form.classList.add('hidden');
 });
 
 document.getElementById('btn-show-reset').addEventListener('click', () => {

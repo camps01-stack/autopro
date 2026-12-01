@@ -27,7 +27,7 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 
 ## Panel de administración
 
-Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera. Después inicia sesión con esa cuenta para publicar y eliminar información.
+Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera. Después inicia sesión con esa cuenta para publicar, crear usuarios y administrar sus cuentas: editar nombre, correo, rol y contraseña; suspender o reactivar el acceso; y eliminar cuentas. El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo.
 
 ### Restablecer la contraseña de administrador
 
@@ -60,7 +60,7 @@ Conserva el ZIP en un lugar privado: puede contener datos personales de clientes
 Las publicaciones se pueden clasificar por marca, modelo, año, motor, módulo y categoría, e incluir conectores, procedimiento y diagrama. La aplicación puede trabajar en modo local o usar Supabase para guardar sus datos y medios. El servidor guarda perfiles (con roles) en `autopro_usuarios`, publicaciones en `autopro_publicaciones` y otros datos del sitio en `autopro_app_state`; los diagramas PNG, JPG, WEBP o GIF se guardan en el bucket privado `autopro-media` (máximo 5 MB en local y 4 MB en Vercel). En Vercel se entregan mediante enlaces firmados temporales tras verificar la sesión.
 
 1. Crea un proyecto en [Supabase](https://supabase.com/) y guarda la contraseña de la base de datos en un lugar seguro.
-2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega los campos técnicos de las publicaciones, actualiza la función de guardado y deja privado el bucket de diagramas. El acceso a los datos y medios se gestiona desde el backend.
+2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega los campos técnicos de las publicaciones, incorpora el estado activo/suspendido de las cuentas, actualiza la función de guardado y deja privado el bucket de diagramas. El acceso a los datos y medios se gestiona desde el backend.
 3. En **Project Settings > API Keys > Secret keys**, crea o copia la **Secret key** (empieza con `sb_secret_`) y copia también el **Project URL**. La clave tiene privilegios elevados: no la coloques en `admin.js`, `app.js`, HTML, ni en una variable `VITE_*` o `NEXT_PUBLIC_*`. La antigua `service_role` también se admite si tu proyecto solo muestra esa.
 4. Copia `.env.example` como `.env` en la raíz y reemplaza los valores de `SUPABASE_URL` y `SUPABASE_SECRET_KEY`. `.env` está excluido de Git. No compartas ni publiques esta clave.
 5. Ejecuta `npm.cmd install` si aún no instalaste las dependencias, luego `npm.cmd start` y abre `http://localhost:3000`. En el primer inicio con Supabase vacío, el servidor copia el contenido de `data.json` si existe; de lo contrario, usa `data.seed.json`.
