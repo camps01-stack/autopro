@@ -1,4 +1,4 @@
-import server from '../../server.js';
+import server from '../server.js';
 
 const requestBodyLimit = 4 * 1024 * 1024;
 
