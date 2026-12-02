@@ -176,7 +176,7 @@ const brandStyles = [
     { names: ['mazda'], initials: 'MZ', color: '#9f1239', tint: '#fff1f2' },
     { names: ['bmw'], initials: 'BM', color: '#1762aa', tint: '#e8f2ff' },
     { names: ['mercedes', 'mercedes-benz'], initials: 'MB', color: '#334155', tint: '#edf2f7' },
-    { names: ['mitsubishi'], initials: 'MI', color: '#bd2434', tint: '#fff0f1' },
+    { names: ['mitsubishi'], initials: 'MI', color: '#bd2434', tint: '#fff0f1', logo: '/brand-logos/mitsubishi.png', brandName: 'Mitsubishi' },
     { names: ['subaru'], initials: 'SU', color: '#1d4e89', tint: '#eaf2ff' },
     { names: ['renault'], initials: 'RE', color: '#8a6400', tint: '#fff5d6' },
     { names: ['peugeot'], initials: 'PE', color: '#1d4ed8', tint: '#eef2ff' },
