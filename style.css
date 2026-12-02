@@ -51,6 +51,17 @@ body.site-background textarea:focus {
     box-shadow: 0 8px 18px rgba(240, 93, 66, 0.24);
 }
 
+.brand-image {
+    display: block;
+    width: 3.4rem;
+    height: 3.4rem;
+    border: 1px solid rgba(23, 50, 77, 0.14);
+    border-radius: 0.9rem;
+    background: #101419;
+    box-shadow: 0 6px 16px rgba(23, 50, 77, 0.16);
+    object-fit: cover;
+}
+
 .brand-wordmark {
     font-size: 1.1rem;
     font-weight: 900;
