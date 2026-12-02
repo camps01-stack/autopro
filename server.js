@@ -612,7 +612,7 @@ async function verifyCredentials(email, password) {
     const passwordHash = await scrypt(password, salt, 64);
     const validHash = expectedHash.length === passwordHash.length
         && timingSafeEqual(passwordHash, expectedHash);
-    return user && user.activo !== false && validHash ? user : null;
+    return user && validHash ? user : null;
 }
 
 function validEmail(email) {
@@ -1493,6 +1493,12 @@ async function handleRequest(request, response) {
             const user = await verifyCredentials(email, password);
             if (!user) {
                 sendJson(response, 401, { error: 'Correo o contraseña incorrectos.' });
+                return;
+            }
+            if (user.activo === false) {
+                sendJson(response, 403, {
+                    error: 'Tu cuenta se encuentra suspendida. Comunícate con tu administrador para solicitar que te habilite nuevamente.'
+                });
                 return;
             }
             await startSession(response, user);
