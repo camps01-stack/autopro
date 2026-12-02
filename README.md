@@ -27,7 +27,7 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 
 ## Panel de administración
 
-Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera. Después inicia sesión con esa cuenta para publicar, crear usuarios y administrar sus cuentas: editar nombre, correo, rol y contraseña; suspender o reactivar el acceso; y eliminar cuentas. El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo.
+Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera. Después inicia sesión con esa cuenta para publicar, crear usuarios y administrar sus cuentas: editar nombre, correo, rol y contraseña; suspender o reactivar el acceso; y eliminar cuentas. Si un usuario suspendido ingresa su contraseña correcta, verá un aviso para comunicarse con el administrador; las credenciales incorrectas siguen recibiendo un mensaje genérico. El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo.
 
 ### Restablecer la contraseña de administrador
 
