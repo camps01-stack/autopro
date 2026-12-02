@@ -170,7 +170,7 @@ const brandStyles = [
     { names: ['ford', 'explorer', 'ford explorer'], initials: 'FO', color: '#1551a1', tint: '#e8f0ff', logo: '/brand-logos/ford.png', brandName: 'Ford' },
     { names: ['honda'], initials: 'HO', color: '#c62828', tint: '#ffebee', logo: '/brand-logos/honda.png', brandName: 'Honda' },
     { names: ['nissan'], initials: 'NI', color: '#334155', tint: '#edf2f7' },
-    { names: ['hyundai'], initials: 'HY', color: '#075985', tint: '#e0f2fe' },
+    { names: ['hyundai'], initials: 'HY', color: '#075985', tint: '#e0f2fe', logo: '/brand-logos/hyundai.png', brandName: 'Hyundai' },
     { names: ['kia'], initials: 'KI', color: '#9f1239', tint: '#fff1f2' },
     { names: ['volkswagen', 'vw'], initials: 'VW', color: '#14529a', tint: '#eaf2ff' },
     { names: ['mazda'], initials: 'MZ', color: '#9f1239', tint: '#fff1f2' },

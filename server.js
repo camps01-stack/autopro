@@ -46,7 +46,8 @@ const publicFiles = new Map([
     ['/brand-logos/ford.png', ['brand-logos/ford.png', 'image/png']],
     ['/brand-logos/honda.png', ['brand-logos/honda.png', 'image/png']],
     ['/brand-logos/chevrolet.png', ['brand-logos/chevrolet.png', 'image/png']],
-    ['/brand-logos/toyota.png', ['brand-logos/toyota.png', 'image/png']]
+    ['/brand-logos/toyota.png', ['brand-logos/toyota.png', 'image/png']],
+    ['/brand-logos/hyundai.png', ['brand-logos/hyundai.png', 'image/png']]
 ]);
 let writeQueue = Promise.resolve();
 
