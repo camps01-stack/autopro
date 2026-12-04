@@ -289,6 +289,7 @@ async function initializeAdmin() {
 
 document.getElementById('form-admin-setup').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const payload = {
         nombre: document.getElementById('setup-nombre').value.trim(),
         email: document.getElementById('setup-email').value.trim(),
@@ -304,7 +305,7 @@ document.getElementById('form-admin-setup').addEventListener('submit', async eve
             headers,
             body: JSON.stringify(payload)
         });
-        event.currentTarget.reset();
+        form.reset();
         await openDashboard(result.usuario);
         showAlert('Cuenta administradora creada. Ya puedes publicar contenido.', 'success');
     } catch (error) {
@@ -378,6 +379,7 @@ document.getElementById('btn-show-reset').addEventListener('click', () => {
 
 resetForm.addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const button = document.getElementById('btn-admin-reset');
     button.disabled = true;
     try {
@@ -397,7 +399,7 @@ resetForm.addEventListener('submit', async event => {
             })
         });
         document.getElementById('admin-email').value = document.getElementById('reset-email').value.trim();
-        event.currentTarget.reset();
+        form.reset();
         resetPanel.classList.add('hidden');
         showAlert('Contraseña restablecida. Ya puedes iniciar sesión.', 'success');
     } catch (error) {
@@ -409,6 +411,7 @@ resetForm.addEventListener('submit', async event => {
 
 document.getElementById('form-admin-login').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const payload = {
         email: document.getElementById('admin-email').value.trim(),
         password: document.getElementById('admin-password').value
@@ -423,7 +426,7 @@ document.getElementById('form-admin-login').addEventListener('submit', async eve
             await requestJson('/api/logout', { method: 'POST' });
             throw new Error('Esta cuenta no tiene permisos de administrador.');
         }
-        event.currentTarget.reset();
+        form.reset();
         await openDashboard(result.usuario);
     } catch (error) {
         showAlert(error.message);
@@ -543,6 +546,7 @@ document.getElementById('exportar-backup').addEventListener('click', async event
 
 document.getElementById('form-importar').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const file = document.getElementById('archivo-respaldo').files[0];
     if (!file || !file.name.toLowerCase().endsWith('.zip') || file.size > backupImportLimitBytes) {
         showAlert(`Selecciona un archivo ZIP de respaldo de máximo ${formatMegabytes(backupImportLimitBytes)}.`);
@@ -563,7 +567,7 @@ document.getElementById('form-importar').addEventListener('submit', async event 
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'No se pudo importar el respaldo.');
 
-        event.currentTarget.reset();
+        form.reset();
         await initializeAdmin();
         showAlert(`Respaldo restaurado: ${result.publicaciones} publicaciones y ${result.imagenes} imágenes. Inicia sesión nuevamente.`, 'success');
     } catch (error) {
