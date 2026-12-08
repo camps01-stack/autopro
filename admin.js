@@ -261,15 +261,11 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
 
     const details = document.createElement('div');
     details.className = 'min-w-0';
-    const title = document.createElement('h3');
-    title.className = 'font-bold text-slate-900';
-    title.textContent = publication.titulo;
     const date = document.createElement('p');
     date.className = 'text-xs text-slate-500 mt-1';
     date.textContent = publication.fechaPublicacion
         ? new Date(publication.fechaPublicacion).toLocaleString('es-MX')
         : 'Fecha no registrada';
-    details.append(title, date);
     const metadata = [
         publication.marca,
         publication.modelo,
@@ -283,6 +279,7 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
         tags.textContent = metadata;
         details.appendChild(tags);
     }
+    details.appendChild(date);
     (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
         .filter(entry => !moduleFilter || normalizeModuleKey(entry.modulo) === normalizeModuleKey(moduleFilter))
         .forEach(entry => {
@@ -313,7 +310,10 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
     deleteButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
     deleteButton.textContent = 'Eliminar';
     deleteButton.addEventListener('click', async () => {
-        if (!window.confirm(`¿Eliminar la publicación "${publication.titulo}"?`)) return;
+        const label = [publication.marca, publication.modelo, publication.anio]
+            .filter(value => value !== null && value !== undefined && value !== '')
+            .join(' ') || 'sin datos del vehículo';
+        if (!window.confirm(`¿Eliminar la publicación "${label}"?`)) return;
         try {
             await requestJson(`/api/admin/publicaciones/${encodeURIComponent(publication.id)}`, {
                 method: 'DELETE'
@@ -332,7 +332,6 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
     editButton.addEventListener('click', () => {
         editingPublicationId = publication.id;
         editingPublicationImage = publication.imagen || null;
-        document.getElementById('publicacion-titulo').value = publication.titulo;
         document.getElementById('publicacion-marca').value = publication.marca || '';
         document.getElementById('publicacion-modelo').value = publication.modelo || '';
         document.getElementById('publicacion-anio').value = publication.anio || '';
@@ -445,7 +444,6 @@ async function loadPublications() {
     const term = String(search?.value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
     if (term) {
         publications = publications.filter(publication => [
-            publication.titulo,
             publication.marca,
             publication.modelo,
             publication.anio,
@@ -454,9 +452,6 @@ async function loadPublications() {
         ].some(value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').includes(term)));
     }
     publications = [...publications].sort((left, right) => {
-        if (sort?.value === 'title') {
-            return String(left.titulo || '').localeCompare(String(right.titulo || ''), 'es', { numeric: true, sensitivity: 'base' });
-        }
         if (sort?.value === 'brand') {
             return String(left.marca || '').localeCompare(String(right.marca || ''), 'es', { numeric: true, sensitivity: 'base' });
         }
@@ -808,7 +803,6 @@ publicationForm.addEventListener('submit', async event => {
             method: editingPublicationId ? 'PUT' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                titulo: document.getElementById('publicacion-titulo').value.trim(),
                 marca: document.getElementById('publicacion-marca').value.trim(),
                 modelo: document.getElementById('publicacion-modelo').value.trim(),
                 anio: Number(document.getElementById('publicacion-anio').value),

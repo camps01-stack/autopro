@@ -111,10 +111,6 @@
                 <h2 class="text-xl font-bold mb-2">Crear publicación técnica</h2>
                 <p class="text-sm text-slate-600 mb-6">La publicación estará disponible en modo de solo lectura para los usuarios que inicien sesión.</p>
                 <form id="form-publicacion" class="space-y-4">
-                    <div>
-                        <label for="publicacion-titulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Título</label>
-                        <input id="publicacion-titulo" type="text" required maxlength="150" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
-                    </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div>
                             <label for="publicacion-marca" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Marca</label>
@@ -167,7 +163,6 @@
                         <input id="admin-publication-search" type="search" placeholder="Buscar publicación" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
                         <select id="admin-publication-sort" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
                             <option value="newest">Más recientes</option>
-                            <option value="title">Título A-Z</option>
                             <option value="brand">Marca A-Z</option>
                         </select>
                     </div>

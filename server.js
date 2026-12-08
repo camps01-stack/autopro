@@ -804,7 +804,6 @@ async function handleRequest(request, response) {
             const publicaciones = Array.isArray(data.publicaciones)
                 ? data.publicaciones.map(item => ({
                     id: item.id,
-                    titulo: item.titulo,
                     marca: item.marca || '',
                     modelo: item.modelo || '',
                     anio: item.anio ?? null,
@@ -1248,7 +1247,6 @@ async function handleRequest(request, response) {
             const publications = Array.isArray(data.publicaciones)
                 ? data.publicaciones.map(item => ({
                     id: item.id,
-                    titulo: item.titulo,
                     marca: item.marca || '',
                     modelo: item.modelo || '',
                     anio: item.anio ?? null,
@@ -1581,7 +1579,7 @@ async function handleRequest(request, response) {
                 return;
             }
         }
-        if (!titulo || titulo.length > 150 || (contenido !== null && contenido.length > 10_000)
+        if (titulo.length > 150 || (contenido !== null && contenido.length > 10_000)
             || !marca || marca.length > 100 || !modelo || modelo.length > 100
             || !Number.isInteger(anio) || anio < 1886 || anio > 2100
             || !motor || motor.length > 100 || !modulo || modulo.length > 500 || moduleNames.length > 20
@@ -1589,7 +1587,7 @@ async function handleRequest(request, response) {
             || (categoria !== null && (!categoria || categoria.length > 100))
             || (imagen !== null && !isAllowedImageUrl(imagen))) {
             sendJson(response, 400, {
-                error: 'Revisa el título, la marca, el modelo, el año, el motor, los módulos y el diagrama.'
+                error: 'Revisa la marca, el modelo, el año, el motor, los módulos y el diagrama.'
             });
             return;
         }
@@ -1607,7 +1605,7 @@ async function handleRequest(request, response) {
                 }
                 const item = {
                     id: existing ? existing.id : randomUUID(),
-                    titulo,
+                    titulo: titulo || existing?.titulo || `${marca} ${modelo} ${anio}`.slice(0, 150),
                     contenido: contenido ?? existing?.contenido ?? '',
                     marca,
                     categoria: categoria ?? existing?.categoria ?? 'General',

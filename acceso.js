@@ -107,11 +107,6 @@ function createPublicationCard(publication, moduleFilter = '') {
     const body = document.createElement('div');
     body.className = 'p-6';
 
-    const title = document.createElement('h2');
-    title.className = 'text-xl font-bold text-slate-900 mb-4';
-    title.textContent = publication.titulo;
-    body.appendChild(title);
-
     const metadataFields = [
         ['Marca', publication.marca],
         ['Modelo', publication.modelo],
@@ -170,7 +165,9 @@ function createPublicationCard(publication, moduleFilter = '') {
         && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(publication.imagen)) {
         const image = document.createElement('img');
         image.src = publication.imagen;
-        image.alt = publication.titulo;
+        image.alt = [publication.marca, publication.modelo, publication.anio]
+            .filter(value => value !== null && value !== undefined && value !== '')
+            .join(' ');
         image.loading = 'lazy';
         image.draggable = false;
         image.className = 'w-full max-h-96 object-contain pointer-events-none';
@@ -355,7 +352,6 @@ function filterPublications() {
 
     const filtered = allPublications.filter(publication => {
         const searchableText = normalizeSearchText([
-            publication.titulo,
             publication.marca,
             publication.modelo,
             publication.anio === null || publication.anio === undefined ? '' : String(publication.anio),
