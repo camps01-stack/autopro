@@ -7,6 +7,7 @@ const imageInput = document.getElementById('publicacion-imagen');
 const imagePreview = document.getElementById('imagen-preview');
 const publicationsList = document.getElementById('lista-publicaciones');
 const moduleFileInputs = document.getElementById('module-file-inputs');
+const addModuleButton = document.getElementById('add-module-button');
 const usersList = document.getElementById('lista-usuarios');
 const resetForm = document.getElementById('form-admin-reset');
 const resetPanel = document.getElementById('admin-reset-panel');
@@ -17,8 +18,8 @@ let resetAvailable = false;
 let editingPublicationId = null;
 let editingPublicationImage = null;
 let currentAdminId = null;
-let editingModuleFiles = [];
-let pendingModuleFiles = new Map();
+let publicationModules = [];
+let nextModuleId = 0;
 let imageUploadLimitBytes = 5 * megabyte;
 let backupImportLimitBytes = 50 * megabyte;
 let backupExportLimitBytes = Infinity;
@@ -43,60 +44,64 @@ function normalizeModuleKey(value) {
     return String(value || '').trim().toLocaleLowerCase('es');
 }
 
-function getPublicationModules() {
-    const values = document.getElementById('publicacion-modulo').value
-        .split(/[\n,;|]/)
-        .map(value => value.trim())
-        .filter(Boolean);
-    const unique = new Map();
-    values.forEach(value => {
-        const key = normalizeModuleKey(value);
-        if (!unique.has(key)) unique.set(key, value);
-    });
-    return [...unique.values()];
-}
-
 function renderModuleFileInputs() {
     if (!moduleFileInputs) return;
     moduleFileInputs.replaceChildren();
-    const modules = getPublicationModules().map(name => ({ name, active: true }));
-    editingModuleFiles.forEach(entry => {
-        if (typeof entry.modulo === 'string'
-            && !modules.some(module => normalizeModuleKey(module.name) === normalizeModuleKey(entry.modulo))) {
-            modules.push({ name: entry.modulo, active: false });
-        }
-    });
-    modules.forEach(({ name: moduleName, active }) => {
-        const key = normalizeModuleKey(moduleName);
+    publicationModules.forEach(module => {
         const section = document.createElement('section');
-        section.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3';
-        const heading = document.createElement('h3');
-        heading.className = 'text-sm font-bold text-slate-800 mb-2';
-        heading.textContent = moduleName;
-        const input = document.createElement('input');
-        section.appendChild(heading);
-        if (active) {
-            input.type = 'file';
-            input.multiple = true;
-            input.accept = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx';
-            input.className = 'block w-full text-sm text-slate-600 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-white file:font-semibold';
-            input.setAttribute('aria-label', `Adjuntar varios archivos para el módulo ${moduleName}`);
-            input.addEventListener('change', () => {
-                pendingModuleFiles.set(key, Array.from(input.files || []));
-                renderModuleFileInputs();
-            });
-            section.appendChild(input);
-        } else {
-            const note = document.createElement('p');
-            note.className = 'text-xs text-amber-700 mb-2';
-            note.textContent = 'Este módulo ya no está en la lista, pero conserva archivos adjuntos.';
-            section.appendChild(note);
-        }
+        section.className = 'rounded-xl border border-slate-200 bg-slate-50 p-4';
+        const heading = document.createElement('div');
+        heading.className = 'flex items-end gap-3 mb-3';
+        const field = document.createElement('div');
+        field.className = 'flex-1';
+        const label = document.createElement('label');
+        label.className = 'block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1';
+        label.htmlFor = `publicacion-modulo-${module.id}`;
+        label.textContent = 'Nombre del módulo';
+        const nameInput = document.createElement('input');
+        nameInput.id = label.htmlFor;
+        nameInput.type = 'text';
+        nameInput.required = true;
+        nameInput.maxLength = 100;
+        nameInput.placeholder = 'Ej. ECM, ABS o BCM';
+        nameInput.value = module.nombre;
+        nameInput.className = 'w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none';
+        nameInput.addEventListener('input', () => {
+            module.nombre = nameInput.value;
+        });
+        field.append(label, nameInput);
+        const removeModule = document.createElement('button');
+        removeModule.type = 'button';
+        removeModule.className = 'px-3 py-2.5 rounded-xl text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
+        removeModule.textContent = 'Quitar módulo';
+        removeModule.addEventListener('click', () => {
+            if ((module.archivosExistentes.length || module.archivosNuevos.length)
+                && !window.confirm(`¿Quitar el módulo "${module.nombre}" y sus archivos de esta publicación?`)) return;
+            publicationModules = publicationModules.filter(entry => entry.id !== module.id);
+            renderModuleFileInputs();
+        });
+        heading.append(field, removeModule);
 
-        const existingFiles = editingModuleFiles
-            .filter(entry => normalizeModuleKey(entry.modulo) === key)
-            .flatMap(entry => entry.archivos || []);
-        existingFiles.forEach(file => {
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.multiple = true;
+        fileInput.accept = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx';
+        fileInput.className = 'block w-full text-sm text-slate-600 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-white file:font-semibold';
+        fileInput.setAttribute('aria-label', `Adjuntar archivos para el módulo ${module.nombre || 'nuevo'}`);
+        fileInput.addEventListener('change', () => {
+            const selectedFiles = Array.from(fileInput.files || []);
+            selectedFiles.forEach(file => {
+                const isDuplicate = module.archivosNuevos.some(existing =>
+                    existing.name === file.name
+                    && existing.size === file.size
+                    && existing.lastModified === file.lastModified);
+                if (!isDuplicate) module.archivosNuevos.push(file);
+            });
+            renderModuleFileInputs();
+        });
+        section.append(heading, fileInput);
+
+        module.archivosExistentes.forEach(file => {
             if (!file || typeof file.nombre !== 'string') return;
             const row = document.createElement('div');
             row.className = 'flex items-center justify-between gap-2 mt-2 text-xs';
@@ -111,66 +116,99 @@ function renderModuleFileInputs() {
             remove.className = 'shrink-0 text-red-700 underline';
             remove.textContent = 'Quitar';
             remove.addEventListener('click', () => {
-                editingModuleFiles = editingModuleFiles
-                    .map(entry => ({
-                        ...entry,
-                        archivos: (entry.archivos || []).filter(existing => existing.url !== file.url)
-                    }))
-                    .filter(entry => entry.archivos.length);
+                module.archivosExistentes = module.archivosExistentes
+                    .filter(existing => existing.url !== file.url);
                 renderModuleFileInputs();
             });
             row.append(link, remove);
             section.appendChild(row);
         });
 
-        const pending = pendingModuleFiles.get(key) || [];
-        if (pending.length) {
-            const names = document.createElement('p');
-            names.className = 'text-xs text-slate-600 mt-2';
-            names.textContent = `Seleccionados: ${pending.map(file => file.name).join(', ')}`;
-            section.appendChild(names);
+        if (module.archivosNuevos.length) {
+            module.archivosNuevos.forEach((file, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 mt-2 text-xs';
+                const name = document.createElement('span');
+                name.className = 'text-slate-600 break-all';
+                name.textContent = `Nuevo archivo: ${file.name}`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'shrink-0 text-red-700 underline';
+                remove.textContent = 'Quitar';
+                remove.addEventListener('click', () => {
+                    module.archivosNuevos.splice(index, 1);
+                    renderModuleFileInputs();
+                });
+                row.append(name, remove);
+                section.appendChild(row);
+            });
         }
         moduleFileInputs.appendChild(section);
     });
 }
 
-async function prepareModuleAttachments() {
-    const attachments = new Map();
-    let totalFiles = 0;
-    editingModuleFiles.forEach(entry => {
-        const key = normalizeModuleKey(entry.modulo);
-        if (!attachments.has(key)) {
-            attachments.set(key, { modulo: entry.modulo, archivos: [] });
-        }
-        attachments.get(key).archivos.push(...(entry.archivos || []));
-        totalFiles += (entry.archivos || []).length;
+function addModuleSection(nombre = '', archivosExistentes = []) {
+    publicationModules.push({
+        id: ++nextModuleId,
+        nombre,
+        archivosExistentes: archivosExistentes.map(file => ({ ...file })),
+        archivosNuevos: []
     });
+    renderModuleFileInputs();
+}
 
-    const modules = getPublicationModules();
-    const moduleKeys = new Set(attachments.keys());
-    modules.forEach(moduleName => {
-        if ((pendingModuleFiles.get(normalizeModuleKey(moduleName)) || []).length) {
-            moduleKeys.add(normalizeModuleKey(moduleName));
+function loadPublicationModules(modulo, attachments) {
+    const names = [];
+    String(modulo || '').split(/[,;|]/).forEach(value => {
+        const name = value.trim();
+        if (name && !names.some(existing => normalizeModuleKey(existing) === normalizeModuleKey(name))) {
+            names.push(name);
         }
     });
-    if (modules.length > 20 || moduleKeys.size > 20) {
-        throw new Error('Una publicación admite como máximo 20 módulos con archivos.');
-    }
-    for (const moduleName of modules) {
-        const key = normalizeModuleKey(moduleName);
-        const files = pendingModuleFiles.get(key) || [];
-        const existingCount = (attachments.get(key)?.archivos || []).length;
-        if (existingCount + files.length > 10) {
-            throw new Error(`El módulo "${moduleName}" admite como máximo 10 archivos.`);
+    (Array.isArray(attachments) ? attachments : []).forEach(entry => {
+        if (entry && typeof entry.modulo === 'string'
+            && !names.some(name => normalizeModuleKey(name) === normalizeModuleKey(entry.modulo))) {
+            names.push(entry.modulo);
         }
-        totalFiles += files.length;
+    });
+    publicationModules = names.map(name => ({
+        id: ++nextModuleId,
+        nombre: name,
+        archivosExistentes: (Array.isArray(attachments) ? attachments : [])
+            .filter(entry => normalizeModuleKey(entry.modulo) === normalizeModuleKey(name))
+            .flatMap(entry => (entry.archivos || []).map(file => ({ ...file }))),
+        archivosNuevos: []
+    }));
+    if (!publicationModules.length) {
+        publicationModules = [{ id: ++nextModuleId, nombre: '', archivosExistentes: [], archivosNuevos: [] }];
     }
+    renderModuleFileInputs();
+}
+
+async function prepareModuleAttachments() {
+    const modules = publicationModules.map(module => ({
+        ...module,
+        nombre: module.nombre.trim()
+    }));
+    if (!modules.length || modules.length > 20 || modules.some(module => !module.nombre)) {
+        throw new Error('Agrega entre 1 y 20 módulos y completa el nombre de cada uno.');
+    }
+    const moduleKeys = new Set();
+    let totalFiles = 0;
+    modules.forEach(module => {
+        const key = normalizeModuleKey(module.nombre);
+        if (moduleKeys.has(key)) throw new Error(`El módulo "${module.nombre}" está repetido.`);
+        moduleKeys.add(key);
+        const filesCount = module.archivosExistentes.length + module.archivosNuevos.length;
+        if (filesCount > 10) throw new Error(`El módulo "${module.nombre}" admite como máximo 10 archivos.`);
+        totalFiles += filesCount;
+    });
     if (totalFiles > 50) throw new Error('Una publicación admite como máximo 50 archivos adjuntos.');
 
-    for (const moduleName of modules) {
-        const key = normalizeModuleKey(moduleName);
-        const files = pendingModuleFiles.get(key) || [];
-        for (const file of files) {
+    const attachments = [];
+    for (const module of modules) {
+        const files = [...module.archivosExistentes];
+        for (const file of module.archivosNuevos) {
             const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
             const contentType = attachmentMimeTypes[extension];
             if (!contentType || (file.type && file.type !== contentType)) {
@@ -187,12 +225,12 @@ async function prepareModuleAttachments() {
                 },
                 body: file
             });
-            if (!attachments.has(key)) attachments.set(key, { modulo: moduleName, archivos: [] });
-            attachments.get(key).archivos.push(result.archivo);
+            files.push(result.archivo);
         }
+        attachments.push({ modulo: module.nombre, archivos: files });
     }
 
-    return [...attachments.values()].filter(entry => entry.archivos.length);
+    return attachments;
 }
 
 function showAlert(message, type = 'error') {
@@ -237,20 +275,13 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
         publication.modelo,
         publication.anio,
         publication.motor,
-        publication.modulo,
-        publication.categoria
+        publication.modulo
     ].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
     if (metadata) {
         const tags = document.createElement('p');
         tags.className = 'text-xs text-slate-600 mt-1';
         tags.textContent = metadata;
         details.appendChild(tags);
-    }
-    if (publication.conectores) {
-        const connectors = document.createElement('p');
-        connectors.className = 'text-xs text-slate-600 mt-1 whitespace-pre-line';
-        connectors.textContent = `Conectores: ${publication.conectores}`;
-        details.appendChild(connectors);
     }
     (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
         .filter(entry => !moduleFilter || normalizeModuleKey(entry.modulo) === normalizeModuleKey(moduleFilter))
@@ -302,23 +333,11 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
         editingPublicationId = publication.id;
         editingPublicationImage = publication.imagen || null;
         document.getElementById('publicacion-titulo').value = publication.titulo;
-        document.getElementById('publicacion-contenido').value = publication.contenido;
         document.getElementById('publicacion-marca').value = publication.marca || '';
         document.getElementById('publicacion-modelo').value = publication.modelo || '';
         document.getElementById('publicacion-anio').value = publication.anio || '';
         document.getElementById('publicacion-motor').value = publication.motor || '';
-        document.getElementById('publicacion-modulo').value =
-            String(publication.modulo || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean).join('\n');
-        document.getElementById('publicacion-conectores').value = publication.conectores || '';
-        document.getElementById('publicacion-categoria').value = publication.categoria || '';
-        editingModuleFiles = Array.isArray(publication.archivosPorModulo)
-            ? publication.archivosPorModulo.map(entry => ({
-            modulo: entry.modulo,
-            archivos: (entry.archivos || []).map(file => ({ ...file }))
-            }))
-            : [];
-        pendingModuleFiles = new Map();
-        renderModuleFileInputs();
+        loadPublicationModules(publication.modulo, publication.archivosPorModulo);
         document.getElementById('publicar-btn').textContent = 'Guardar cambios';
         publicationForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -427,14 +446,11 @@ async function loadPublications() {
     if (term) {
         publications = publications.filter(publication => [
             publication.titulo,
-            publication.contenido,
             publication.marca,
             publication.modelo,
             publication.anio,
             publication.motor,
             publication.modulo,
-            publication.conectores,
-            publication.categoria
         ].some(value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').includes(term)));
     }
     publications = [...publications].sort((left, right) => {
@@ -761,7 +777,7 @@ imageInput.addEventListener('change', () => {
     imagePreview.classList.remove('hidden');
 });
 
-document.getElementById('publicacion-modulo').addEventListener('input', renderModuleFileInputs);
+addModuleButton.addEventListener('click', () => addModuleSection());
 
 publicationForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -793,18 +809,11 @@ publicationForm.addEventListener('submit', async event => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 titulo: document.getElementById('publicacion-titulo').value.trim(),
-                contenido: document.getElementById('publicacion-contenido').value.trim(),
                 marca: document.getElementById('publicacion-marca').value.trim(),
                 modelo: document.getElementById('publicacion-modelo').value.trim(),
                 anio: Number(document.getElementById('publicacion-anio').value),
                 motor: document.getElementById('publicacion-motor').value.trim(),
-                modulo: document.getElementById('publicacion-modulo').value
-                    .split(/[\n,;|]/)
-                    .map(value => value.trim())
-                    .filter(Boolean)
-                    .join(', '),
-                conectores: document.getElementById('publicacion-conectores').value.trim(),
-                categoria: document.getElementById('publicacion-categoria').value.trim(),
+                modulo: publicationModules.map(module => module.nombre.trim()).filter(Boolean).join(', '),
                 imagen: imagen || editingPublicationImage || '',
                 archivosPorModulo
             })
@@ -812,9 +821,8 @@ publicationForm.addEventListener('submit', async event => {
         publicationForm.reset();
         editingPublicationId = null;
         editingPublicationImage = null;
-        editingModuleFiles = [];
-        pendingModuleFiles = new Map();
-        renderModuleFileInputs();
+        publicationModules = [];
+        addModuleSection();
         document.getElementById('publicar-btn').textContent = 'Publicar en biblioteca';
         imagePreview.classList.add('hidden');
         imagePreview.removeAttribute('src');
@@ -904,4 +912,7 @@ document.getElementById('form-importar').addEventListener('submit', async event 
 
 document.getElementById('admin-publication-search')?.addEventListener('input', loadPublications);
 document.getElementById('admin-publication-sort')?.addEventListener('change', loadPublications);
-document.addEventListener('DOMContentLoaded', initializeAdmin);
+document.addEventListener('DOMContentLoaded', () => {
+    addModuleSection();
+    initializeAdmin();
+});

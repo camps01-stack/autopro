@@ -8,7 +8,7 @@ create table if not exists public.autopro_app_state (
 create table if not exists public.autopro_publicaciones (
     id uuid primary key,
     titulo text not null check (char_length(titulo) between 1 and 150),
-    contenido text not null check (char_length(contenido) between 1 and 10000),
+    contenido text not null check (char_length(contenido) <= 10000),
     marca text not null default '' check (char_length(marca) <= 100),
     categoria text not null check (char_length(categoria) between 1 and 100),
     modelo text not null default '' check (char_length(modelo) <= 100),
@@ -29,6 +29,10 @@ alter table public.autopro_publicaciones
     add column if not exists conectores text not null default '',
     add column if not exists archivos_por_modulo jsonb not null default '[]'::jsonb;
 
+alter table public.autopro_publicaciones
+    drop constraint if exists autopro_publicaciones_contenido_check;
+alter table public.autopro_publicaciones
+    add constraint autopro_publicaciones_contenido_check check (char_length(contenido) <= 10000);
 alter table public.autopro_publicaciones
     drop constraint if exists autopro_publicaciones_anio_check;
 alter table public.autopro_publicaciones
@@ -110,7 +114,7 @@ begin
     select
         (item ->> 'id')::uuid,
         item ->> 'titulo',
-        item ->> 'contenido',
+        coalesce(item ->> 'contenido', ''),
         coalesce(item ->> 'marca', ''),
         coalesce(nullif(item ->> 'categoria', ''), 'General'),
         coalesce(item ->> 'modelo', ''),

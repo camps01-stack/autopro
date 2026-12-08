@@ -197,13 +197,17 @@ function createPublicationCard(publication, moduleFilter = '') {
     const body = document.createElement('div');
     body.className = 'p-6';
 
+    const title = document.createElement('h2');
+    title.className = 'text-xl font-bold text-slate-900 mb-4';
+    title.textContent = publication.titulo;
+    body.appendChild(title);
+
     const metadataFields = [
         ['Marca', publication.marca],
         ['Modelo', publication.modelo],
         ['Año', publication.anio],
         ['Motor', publication.motor],
-        ['Módulo', publication.modulo],
-        ['Categoría', publication.categoria]
+        ['Módulo', publication.modulo]
     ];
     const metadata = document.createElement('dl');
     metadata.className = 'grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4';
@@ -222,13 +226,6 @@ function createPublicationCard(publication, moduleFilter = '') {
         metadata.appendChild(field);
     });
     body.appendChild(metadata);
-
-    if (publication.conectores) {
-        const connectors = document.createElement('p');
-        connectors.className = 'text-sm text-slate-700 leading-relaxed whitespace-pre-line mb-3';
-        connectors.textContent = `Conectores y pines: ${publication.conectores}`;
-        body.appendChild(connectors);
-    }
 
     (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
         .filter(entry => !moduleFilter || normalizeSearchText(entry.modulo) === normalizeSearchText(moduleFilter))
@@ -258,14 +255,6 @@ function createPublicationCard(publication, moduleFilter = '') {
                 body.appendChild(section);
             }
         });
-
-    const title = document.createElement('h2');
-    title.className = 'text-xl font-bold text-slate-900 mb-2';
-    title.textContent = publication.titulo;
-    const content = document.createElement('p');
-    content.className = 'text-sm text-slate-600 leading-relaxed whitespace-pre-line';
-    content.textContent = publication.contenido;
-    body.append(title, content);
 
     if (typeof publication.imagen === 'string'
         && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(publication.imagen)) {
@@ -481,14 +470,11 @@ function filterPublications() {
     const filtered = allPublications.filter(publication => {
         const searchableText = normalizeSearchText([
             publication.titulo,
-            publication.contenido,
             publication.marca,
             publication.modelo,
             publication.anio === null || publication.anio === undefined ? '' : String(publication.anio),
             publication.motor,
-            publication.modulo,
-            publication.conectores,
-            publication.categoria
+            publication.modulo
         ].filter(value => value !== null && value !== undefined).join(' '));
         const matchesText = terms.every(term => searchableText.includes(term));
         const matchesBrand = !selectedBrand

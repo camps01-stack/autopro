@@ -805,14 +805,11 @@ async function handleRequest(request, response) {
                 ? data.publicaciones.map(item => ({
                     id: item.id,
                     titulo: item.titulo,
-                    contenido: item.contenido,
                     marca: item.marca || '',
-                    categoria: item.categoria || '',
                     modelo: item.modelo || '',
                     anio: item.anio ?? null,
                     motor: item.motor || '',
                     modulo: item.modulo || '',
-                    conectores: item.conectores || '',
                     imagen: protectedImageUrl(item.imagen),
                     archivosPorModulo: mapModuleAttachments(item.archivosPorModulo),
                     fechaPublicacion: item.fechaPublicacion
@@ -1250,9 +1247,17 @@ async function handleRequest(request, response) {
             const data = await readData();
             const publications = Array.isArray(data.publicaciones)
                 ? data.publicaciones.map(item => ({
-                    ...item,
+                    id: item.id,
+                    titulo: item.titulo,
+                    marca: item.marca || '',
+                    modelo: item.modelo || '',
+                    anio: item.anio ?? null,
+                    motor: item.motor || '',
+                    modulo: item.modulo || '',
+                    imagen: item.imagen,
                     imagenProtegida: protectedImageUrl(item.imagen),
-                    archivosPorModulo: mapModuleAttachments(item.archivosPorModulo, true)
+                    archivosPorModulo: mapModuleAttachments(item.archivosPorModulo, true),
+                    fechaPublicacion: item.fechaPublicacion
                 }))
                 : [];
             sendJson(response, 200, publications);
@@ -1545,7 +1550,9 @@ async function handleRequest(request, response) {
             return;
         }
         const titulo = typeof publicationInput.titulo === 'string' ? publicationInput.titulo.trim() : '';
-        const contenido = typeof publicationInput.contenido === 'string' ? publicationInput.contenido.trim() : '';
+        const contenido = typeof publicationInput.contenido === 'string'
+            ? publicationInput.contenido.trim()
+            : null;
         const marca = typeof publicationInput.marca === 'string' ? publicationInput.marca.trim() : '';
         const modelo = typeof publicationInput.modelo === 'string' ? publicationInput.modelo.trim() : '';
         const anio = Number(publicationInput.anio);
@@ -1558,8 +1565,12 @@ async function handleRequest(request, response) {
                 .join(', ')
             : '';
         const moduleNames = modulo.split(',').map(value => value.trim()).filter(Boolean);
-        const conectores = typeof publicationInput.conectores === 'string' ? publicationInput.conectores.trim() : '';
-        const categoria = typeof publicationInput.categoria === 'string' ? publicationInput.categoria.trim() : '';
+        const conectores = typeof publicationInput.conectores === 'string'
+            ? publicationInput.conectores.trim()
+            : null;
+        const categoria = typeof publicationInput.categoria === 'string'
+            ? publicationInput.categoria.trim()
+            : null;
         const imagen = publicationInput.imagen === '' ? null : publicationInput.imagen;
         let archivosPorModulo = null;
         if (publicationInput.archivosPorModulo !== undefined) {
@@ -1570,15 +1581,15 @@ async function handleRequest(request, response) {
                 return;
             }
         }
-        if (!titulo || titulo.length > 150 || !contenido || contenido.length > 10_000
+        if (!titulo || titulo.length > 150 || (contenido !== null && contenido.length > 10_000)
             || !marca || marca.length > 100 || !modelo || modelo.length > 100
             || !Number.isInteger(anio) || anio < 1886 || anio > 2100
             || !motor || motor.length > 100 || !modulo || modulo.length > 500 || moduleNames.length > 20
-            || !conectores || conectores.length > 2000
-            || !categoria || categoria.length > 100
+            || (conectores !== null && conectores.length > 2000)
+            || (categoria !== null && (!categoria || categoria.length > 100))
             || (imagen !== null && !isAllowedImageUrl(imagen))) {
             sendJson(response, 400, {
-                error: 'Revisa el título, la marca, el modelo, el año, el motor, el módulo, los conectores, la categoría y el diagrama.'
+                error: 'Revisa el título, la marca, el modelo, el año, el motor, los módulos y el diagrama.'
             });
             return;
         }
@@ -1597,14 +1608,14 @@ async function handleRequest(request, response) {
                 const item = {
                     id: existing ? existing.id : randomUUID(),
                     titulo,
-                    contenido,
+                    contenido: contenido ?? existing?.contenido ?? '',
                     marca,
-                    categoria,
+                    categoria: categoria ?? existing?.categoria ?? 'General',
                     modelo,
                     anio,
                     motor,
                     modulo,
-                    conectores,
+                    conectores: conectores ?? existing?.conectores ?? '',
                     imagen,
                     archivosPorModulo: archivosPorModulo
                         || (existing && Array.isArray(existing.archivosPorModulo) ? existing.archivosPorModulo : []),

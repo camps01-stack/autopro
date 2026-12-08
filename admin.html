@@ -132,25 +132,20 @@
                             <label for="publicacion-motor" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Motor</label>
                             <input id="publicacion-motor" type="text" required maxlength="100" placeholder="Ej. 2.0L, código de motor" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
                         </div>
-                        <div class="sm:col-span-2">
-                            <label for="publicacion-modulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Módulos</label>
-                            <textarea id="publicacion-modulo" required maxlength="500" rows="3" placeholder="Escribe un módulo por línea&#10;Ej. ECM&#10;ABS&#10;BCM" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
-                            <p class="text-xs text-slate-500 mt-1">Puedes adjuntar varios PDF, imágenes o documentos Word/Excel por cada módulo. Máximo 4 MB por archivo en Vercel.</p>
-                            <div id="module-file-inputs" class="grid gap-3 mt-3"></div>
+                    </div>
+                    <section class="sm:col-span-2 rounded-2xl border border-slate-200 p-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700">Módulos</h3>
+                                <p class="text-xs text-slate-500 mt-1">Agrega uno o varios módulos. Puedes conservar y sumar archivos a una publicación existente.</p>
+                            </div>
+                            <button id="add-module-button" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-800 bg-lime-100 hover:bg-lime-200">
+                                <i class="fa-solid fa-plus mr-1"></i>Agregar módulo
+                            </button>
                         </div>
-                        <div>
-                            <label for="publicacion-categoria" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Categoría</label>
-                            <input id="publicacion-categoria" type="text" required maxlength="100" placeholder="Ej. Sistema de frenos" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
-                        </div>
-                    </div>
-                    <div>
-                        <label for="publicacion-conectores" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Conectores y pines</label>
-                        <textarea id="publicacion-conectores" required maxlength="2000" rows="3" placeholder="Identificación del conector, pines, colores de cable y notas." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
-                    </div>
-                    <div>
-                        <label for="publicacion-contenido" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Procedimiento e información técnica</label>
-                        <textarea id="publicacion-contenido" required maxlength="10000" rows="6" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
-                    </div>
+                        <p class="text-xs text-slate-500 mt-3">Admite PDF, imágenes y documentos Word/Excel. Máximo 10 archivos por módulo, 50 por publicación y 4 MB por archivo en Vercel.</p>
+                        <div id="module-file-inputs" class="grid gap-3 mt-3"></div>
+                    </section>
                     <div>
                         <label id="imagen-label" for="publicacion-imagen" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Diagrama o imagen (opcional, máximo 5 MB)</label>
                         <input id="publicacion-imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="block w-full text-sm text-slate-600 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold">
