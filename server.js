@@ -101,7 +101,7 @@ const mediaTypesByExtension = {
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-});
+};
 
 function isAllowedMediaUrl(mediaUrl) {
     if (typeof mediaUrl !== 'string') return false;
