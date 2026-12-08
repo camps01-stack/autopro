@@ -133,8 +133,8 @@
                             <input id="publicacion-motor" type="text" required maxlength="100" placeholder="Ej. 2.0L, código de motor" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
                         </div>
                         <div>
-                            <label for="publicacion-modulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Módulo</label>
-                            <input id="publicacion-modulo" type="text" required maxlength="100" placeholder="Ej. ECM, ABS, BCM" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                            <label for="publicacion-modulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Módulos</label>
+                            <textarea id="publicacion-modulo" required maxlength="500" rows="3" placeholder="Escribe un módulo por línea&#10;Ej. ECM&#10;ABS&#10;BCM" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
                         </div>
                         <div>
                             <label for="publicacion-categoria" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Categoría</label>
@@ -161,7 +161,17 @@
             </div>
 
             <section>
-                <h2 class="text-xl font-bold mb-4">Publicaciones actuales</h2>
+                <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
+                    <h2 class="text-xl font-bold">Publicaciones actuales</h2>
+                    <div class="grid grid-cols-[1fr_auto] gap-2 w-full sm:w-auto">
+                        <input id="admin-publication-search" type="search" placeholder="Buscar publicación" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                        <select id="admin-publication-sort" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
+                            <option value="newest">Más recientes</option>
+                            <option value="title">Título A-Z</option>
+                            <option value="brand">Marca A-Z</option>
+                        </select>
+                    </div>
+                </div>
                 <div id="lista-publicaciones" class="space-y-4"></div>
             </section>
 

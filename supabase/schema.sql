@@ -14,7 +14,7 @@ create table if not exists public.autopro_publicaciones (
     modelo text not null default '' check (char_length(modelo) <= 100),
     anio smallint check (anio is null or anio between 1886 and 2100),
     motor text not null default '' check (char_length(motor) <= 100),
-    modulo text not null default '' check (char_length(modulo) <= 100),
+    modulo text not null default '' check (char_length(modulo) <= 500),
     conectores text not null default '' check (char_length(conectores) <= 2000),
     imagen_url text,
     created_at timestamptz not null default now()
@@ -40,7 +40,7 @@ alter table public.autopro_publicaciones
 alter table public.autopro_publicaciones
     add constraint autopro_publicaciones_modelo_check check (char_length(modelo) <= 100),
     add constraint autopro_publicaciones_motor_check check (char_length(motor) <= 100),
-    add constraint autopro_publicaciones_modulo_check check (char_length(modulo) <= 100),
+    add constraint autopro_publicaciones_modulo_check check (char_length(modulo) <= 500),
     add constraint autopro_publicaciones_conectores_check check (char_length(conectores) <= 2000);
 
 create table if not exists public.autopro_usuarios (
