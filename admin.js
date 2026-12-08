@@ -8,6 +8,10 @@ const imagePreview = document.getElementById('imagen-preview');
 const publicationsList = document.getElementById('lista-publicaciones');
 const moduleFileInputs = document.getElementById('module-file-inputs');
 const addModuleButton = document.getElementById('add-module-button');
+const supportInboxDialog = document.getElementById('support-inbox-dialog');
+const supportInboxOpen = document.getElementById('support-inbox-open');
+const supportInboxCount = document.getElementById('support-inbox-count');
+const supportInboxClose = document.getElementById('support-inbox-close');
 const usersList = document.getElementById('lista-usuarios');
 const resetForm = document.getElementById('form-admin-reset');
 const resetPanel = document.getElementById('admin-reset-panel');
@@ -609,7 +613,10 @@ function renderSupportTickets(tickets) {
             entry.className = 'rounded-xl bg-white border border-slate-200 p-3';
             const label = document.createElement('p');
             label.className = 'text-xs font-semibold text-slate-500 mb-1';
-            label.textContent = `${message.nombre} · ${message.rol} · ${
+            const sender = ['Administrador', 'Colaborador', 'Soporte Técnico'].includes(message.rol)
+                ? 'Soporte Técnico'
+                : `${message.nombre} · ${message.rol}`;
+            label.textContent = `${sender} · ${
                 message.fecha ? new Date(message.fecha).toLocaleString('es-MX') : ''
             }`;
             const content = document.createElement('p');
@@ -657,6 +664,9 @@ function renderSupportTickets(tickets) {
         empty.textContent = 'No hay consultas de soporte por el momento.';
         container.appendChild(empty);
     }
+    const pendingCount = tickets.filter(ticket => ticket.estado === 'Pendiente').length;
+    supportInboxCount.classList.toggle('hidden', pendingCount === 0);
+    supportInboxCount.textContent = pendingCount > 9 ? '9+' : String(pendingCount);
 }
 
 async function loadSupportTickets() {
@@ -673,7 +683,6 @@ async function openDashboard(user) {
     const isAdmin = currentRole === 'Administrador';
     document.getElementById('user-management-panel').classList.toggle('hidden', !isAdmin);
     document.getElementById('backup-panel').classList.toggle('hidden', !isAdmin);
-    document.getElementById('support-inbox').classList.remove('hidden');
     document.getElementById('user-creation-description').textContent = isAdmin
         ? 'Crea cuentas técnicas, colaboradoras o administradoras.'
         : 'Como colaborador puedes crear cuentas técnicas.';
@@ -1025,6 +1034,24 @@ document.getElementById('form-importar').addEventListener('submit', async event 
 
 document.getElementById('admin-publication-search')?.addEventListener('input', loadPublications);
 document.getElementById('admin-publication-sort')?.addEventListener('change', loadPublications);
+supportInboxOpen.addEventListener('click', async () => {
+    if (!supportInboxDialog.open) supportInboxDialog.showModal();
+    supportInboxOpen.setAttribute('aria-expanded', 'true');
+    supportInboxClose.focus();
+    try {
+        await loadSupportTickets();
+    } catch (error) {
+        showSupportAlert(error.message);
+    }
+});
+supportInboxClose.addEventListener('click', () => supportInboxDialog.close());
+supportInboxDialog.addEventListener('click', event => {
+    if (event.target === supportInboxDialog) supportInboxDialog.close();
+});
+supportInboxDialog.addEventListener('close', () => {
+    supportInboxOpen.setAttribute('aria-expanded', 'false');
+    if (!dashboardPanel.classList.contains('hidden')) supportInboxOpen.focus();
+});
 document.getElementById('support-inbox-refresh')?.addEventListener('click', async () => {
     try {
         await loadSupportTickets();

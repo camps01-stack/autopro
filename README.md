@@ -29,9 +29,11 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 
 Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera.
 
-- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios y sus roles; gestionar tickets de soporte; e importar y exportar respaldos.
-- **Colaborador:** puede publicar contenido nuevo, crear cuentas Técnico y responder tickets. No puede editar ni eliminar publicaciones, administrar cuentas existentes ni usar respaldos.
+- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios y sus roles; gestionar tickets desde la bandeja independiente de soporte; e importar y exportar respaldos.
+- **Colaborador:** puede publicar contenido nuevo, crear cuentas Técnico y responder tickets desde la bandeja independiente. No puede editar ni eliminar publicaciones, administrar cuentas existentes ni usar respaldos.
 - **Técnico:** consulta la biblioteca y puede crear y responder sus propios tickets de soporte.
+
+Las respuestas de Administradores y Colaboradores se muestran como **Soporte Técnico**, sin exponer sus nombres personales.
 
 El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo. Si un usuario suspendido ingresa su contraseña correcta, verá un aviso para comunicarse con el administrador; las credenciales incorrectas siguen recibiendo un mensaje genérico.
 

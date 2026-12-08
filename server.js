@@ -33,6 +33,7 @@ const backupImportLimit = vercelDeployment ? vercelRequestLimit : 50 * 1024 * 10
 const port = Number(process.env.PORT) || 3000;
 const accountRoles = ['Administrador', 'Técnico', 'Colaborador'];
 const supportTopics = ['Duda', 'Mejora', 'Búsqueda'];
+const supportReplyRole = 'Soporte Técnico';
 const scrypt = promisify(scryptCallback);
 const sessions = new Map();
 const sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -395,6 +396,23 @@ function normalizeStoredRoles(data) {
     return data;
 }
 
+function publicSupportTicket(ticket) {
+    return {
+        ...ticket,
+        mensajes: (Array.isArray(ticket.mensajes) ? ticket.mensajes : []).map(message => {
+            if (!message || !['Administrador', 'Colaborador', supportReplyRole].includes(message.rol)) {
+                return message;
+            }
+            return {
+                ...message,
+                usuarioId: null,
+                nombre: supportReplyRole,
+                rol: supportReplyRole
+            };
+        })
+    };
+}
+
 async function getSession(request) {
     const cookieHeader = request.headers.cookie || '';
     const token = cookieHeader.split(';')
@@ -687,7 +705,7 @@ function validateBackupData(data, archiveEntries) {
         }
         ticket.mensajes.forEach(message => {
             if (!message || typeof message.id !== 'string'
-                || ![...accountRoles, 'Dueño de taller', 'Aprendiz'].includes(message.rol)
+                || ![...accountRoles, 'Dueño de taller', 'Aprendiz', supportReplyRole].includes(message.rol)
                 || typeof message.nombre !== 'string'
                 || typeof message.mensaje !== 'string' || !message.mensaje.trim()
                 || message.mensaje.length > 4000) {
@@ -870,7 +888,8 @@ async function handleRequest(request, response) {
                 const isStaff = ['Administrador', 'Colaborador'].includes(session.user.rol);
                 const tickets = (Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : [])
                     .filter(ticket => isStaff || ticket.usuarioId === session.user.id)
-                    .sort((left, right) => Date.parse(right.actualizadoEn) - Date.parse(left.actualizadoEn));
+                    .sort((left, right) => Date.parse(right.actualizadoEn) - Date.parse(left.actualizadoEn))
+                    .map(publicSupportTicket);
                 sendJson(response, 200, tickets);
             } catch (error) {
                 console.error('No se pudieron leer las consultas de soporte:', error);
@@ -925,7 +944,7 @@ async function handleRequest(request, response) {
                 data.ticketsSoporte.unshift(created);
                 return created;
             });
-            sendJson(response, 201, { ticket });
+            sendJson(response, 201, { ticket: publicSupportTicket(ticket) });
         } catch (error) {
             console.error('No se pudo crear la consulta de soporte:', error);
             sendJson(response, 500, { error: 'No se pudo crear la consulta de soporte.' });
@@ -975,9 +994,9 @@ async function handleRequest(request, response) {
                 if (!Array.isArray(found.mensajes)) found.mensajes = [];
                 found.mensajes.push({
                     id: randomUUID(),
-                    usuarioId: session.user.id,
-                    nombre: session.user.nombre,
-                    rol: session.user.rol,
+                    usuarioId: isStaff ? null : session.user.id,
+                    nombre: isStaff ? supportReplyRole : session.user.nombre,
+                    rol: isStaff ? supportReplyRole : session.user.rol,
                     mensaje,
                     fecha
                 });
@@ -985,7 +1004,7 @@ async function handleRequest(request, response) {
                 found.actualizadoEn = fecha;
                 return found;
             });
-            sendJson(response, 200, { ticket });
+            sendJson(response, 200, { ticket: publicSupportTicket(ticket) });
         } catch (error) {
             if ([403, 404].includes(error.statusCode)) {
                 sendJson(response, error.statusCode, { error: error.message });

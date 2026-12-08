@@ -110,7 +110,10 @@ function renderSupportTickets(tickets) {
             entry.className = 'rounded-xl bg-white border border-slate-200 p-3';
             const label = document.createElement('p');
             label.className = 'text-xs font-semibold text-slate-500 mb-1';
-            label.textContent = `${message.nombre} · ${message.rol} · ${
+            const sender = ['Administrador', 'Colaborador', 'Soporte Técnico'].includes(message.rol)
+                ? 'Soporte Técnico'
+                : `${message.nombre} · ${message.rol}`;
+            label.textContent = `${sender} · ${
                 message.fecha ? new Date(message.fecha).toLocaleString('es-MX') : ''
             }`;
             const content = document.createElement('p');
