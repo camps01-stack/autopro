@@ -7,12 +7,6 @@ const signupAlert = document.getElementById('signup-alert');
 const libraryAlert = document.getElementById('library-alert');
 const librarySearch = document.getElementById('library-search');
 const libraryClear = document.getElementById('library-clear');
-const libraryBrand = document.getElementById('library-brand');
-const libraryModel = document.getElementById('library-model');
-const libraryYear = document.getElementById('library-year');
-const libraryEngine = document.getElementById('library-engine');
-const libraryModule = document.getElementById('library-module');
-const librarySort = document.getElementById('library-sort');
 const libraryCount = document.getElementById('library-count');
 const libraryPublications = document.getElementById('library-publications');
 let allPublications = [];
@@ -40,7 +34,6 @@ async function showLibrary(user) {
     const result = await requestJson('/api/usuario/contenido');
     allPublications = Array.isArray(result.publicaciones) ? result.publicaciones : [];
     brandOpenCounts = normalizeBrandOpenCounts(result.aperturasMarcas);
-    populateLibraryFilters();
     document.getElementById('library-welcome').textContent =
         `Hola, ${user.nombre}. Aquí puedes consultar la información publicada en Autopro.`;
     authPanel.classList.add('hidden');
@@ -53,89 +46,6 @@ function normalizeSearchText(value) {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLocaleLowerCase('es');
-}
-
-function populateSelect(select, values) {
-    const current = select.value;
-    select.replaceChildren();
-    const allOption = document.createElement('option');
-    allOption.value = '';
-    allOption.textContent = select === libraryBrand ? 'Todas'
-        : select === libraryModule ? 'Todos'
-        : select === libraryModel ? 'Todos'
-        : select === libraryYear ? 'Todos'
-        : select === libraryEngine ? 'Todos'
-        : 'Todas';
-    select.appendChild(allOption);
-    values.forEach(value => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = value;
-        select.appendChild(option);
-    });
-    if ([...select.options].some(option => option.value === current)) select.value = current;
-}
-
-function uniquePublicationValues(field, publications = allPublications) {
-    return [...new Set(publications
-        .map(publication => String(publication[field] || '').trim())
-        .filter(Boolean))]
-        .sort((left, right) => left.localeCompare(right, 'es', { numeric: true, sensitivity: 'base' }));
-}
-
-function uniqueModuleValues(publications = allPublications) {
-    const modules = new Set();
-    publications.forEach(publication => {
-        String(publication.modulo || '')
-            .split(/[,;|]/)
-            .map(value => value.trim())
-            .filter(Boolean)
-            .forEach(value => modules.add(value));
-    });
-    return [...modules].sort((left, right) =>
-        left.localeCompare(right, 'es', { numeric: true, sensitivity: 'base' }));
-}
-
-function populateLibraryFilters() {
-    populateDependentFilters();
-}
-
-function publicationsMatchingBefore(field) {
-    return allPublications.filter(publication => {
-        if (field !== 'model' && libraryBrand.value
-            && normalizeSearchText(publication.marca) !== normalizeSearchText(libraryBrand.value)) return false;
-        if (field !== 'year' && field !== 'model' && libraryModel.value
-            && normalizeSearchText(publication.modelo) !== normalizeSearchText(libraryModel.value)) return false;
-        if (field !== 'engine' && field !== 'year' && libraryYear.value
-            && String(publication.anio || '') !== libraryYear.value) return false;
-        if (field !== 'module' && libraryEngine.value
-            && normalizeSearchText(publication.motor) !== normalizeSearchText(libraryEngine.value)) return false;
-        return true;
-    });
-}
-
-function populateDependentFilters() {
-    const brandPublications = publicationsMatchingBefore('model');
-    populateSelect(libraryBrand, uniquePublicationValues('marca'));
-
-    const modelPublications = allPublications.filter(publication =>
-        !libraryBrand.value
-        || normalizeSearchText(publication.marca) === normalizeSearchText(libraryBrand.value));
-    populateSelect(libraryModel, uniquePublicationValues('modelo', modelPublications));
-
-    const yearPublications = modelPublications.filter(publication =>
-        !libraryModel.value
-        || normalizeSearchText(publication.modelo) === normalizeSearchText(libraryModel.value));
-    populateSelect(libraryYear, uniquePublicationValues('anio', yearPublications));
-
-    const enginePublications = yearPublications.filter(publication =>
-        !libraryYear.value || String(publication.anio || '') === libraryYear.value);
-    populateSelect(libraryEngine, uniquePublicationValues('motor', enginePublications));
-
-    const modulePublications = enginePublications.filter(publication =>
-        !libraryEngine.value
-        || normalizeSearchText(publication.motor) === normalizeSearchText(libraryEngine.value));
-    populateSelect(libraryModule, uniqueModuleValues(modulePublications));
 }
 
 function normalizeBrandOpenCounts(entries) {
@@ -369,19 +279,7 @@ function renderFolders(publications, container, depth = 0, moduleFilter = '') {
     }
 
     if (levelIndex >= folderLevels.length) {
-        const sortedPublications = [...publications].sort((left, right) => {
-            if (librarySort.value === 'title') {
-                return String(left.titulo || '').localeCompare(String(right.titulo || ''), 'es', { numeric: true, sensitivity: 'base' });
-            }
-            if (librarySort.value === 'brand') {
-                return String(left.marca || '').localeCompare(String(right.marca || ''), 'es', { numeric: true, sensitivity: 'base' });
-            }
-            if (librarySort.value === 'newest') {
-                return new Date(right.fechaPublicacion || 0).getTime() - new Date(left.fechaPublicacion || 0).getTime();
-            }
-            return 0;
-        });
-        sortedPublications.forEach(publication => {
+        publications.forEach(publication => {
             container.appendChild(createPublicationCard(publication, moduleFilter));
         });
         return;
@@ -461,11 +359,6 @@ function renderFolders(publications, container, depth = 0, moduleFilter = '') {
 
 function filterPublications() {
     const terms = normalizeSearchText(librarySearch.value).split(/\s+/).filter(Boolean);
-    const selectedBrand = normalizeSearchText(libraryBrand.value);
-    const selectedModel = normalizeSearchText(libraryModel.value);
-    const selectedYear = libraryYear.value;
-    const selectedEngine = normalizeSearchText(libraryEngine.value);
-    const selectedModule = normalizeSearchText(libraryModule.value);
 
     const filtered = allPublications.filter(publication => {
         const searchableText = normalizeSearchText([
@@ -476,22 +369,7 @@ function filterPublications() {
             publication.motor,
             publication.modulo
         ].filter(value => value !== null && value !== undefined).join(' '));
-        const matchesText = terms.every(term => searchableText.includes(term));
-        const matchesBrand = !selectedBrand
-            || normalizeSearchText(publication.marca) === selectedBrand;
-        const matchesModel = !selectedModel
-            || normalizeSearchText(publication.modelo) === selectedModel;
-        const matchesYear = !selectedYear
-            || String(publication.anio || '') === selectedYear;
-        const matchesEngine = !selectedEngine
-            || normalizeSearchText(publication.motor) === selectedEngine;
-        const matchesModule = !selectedModule
-            || String(publication.modulo || '')
-                .split(/[,;|]/)
-                .map(normalizeSearchText)
-                .includes(selectedModule);
-        return matchesText && matchesBrand && matchesModel && matchesYear
-            && matchesEngine && matchesModule;
+        return terms.every(term => searchableText.includes(term));
     });
 
     const brands = new Set(filtered.map(publication => {
@@ -568,44 +446,8 @@ signupForm.addEventListener('submit', async event => {
 });
 
 librarySearch.addEventListener('input', filterPublications);
-libraryBrand.addEventListener('change', () => {
-    libraryModel.value = '';
-    libraryYear.value = '';
-    libraryEngine.value = '';
-    libraryModule.value = '';
-    populateDependentFilters();
-    filterPublications();
-});
-libraryModel.addEventListener('change', () => {
-    libraryYear.value = '';
-    libraryEngine.value = '';
-    libraryModule.value = '';
-    populateDependentFilters();
-    filterPublications();
-});
-libraryYear.addEventListener('change', () => {
-    libraryEngine.value = '';
-    libraryModule.value = '';
-    populateDependentFilters();
-    filterPublications();
-});
-libraryEngine.addEventListener('change', () => {
-    libraryModule.value = '';
-    populateDependentFilters();
-    filterPublications();
-});
-[libraryModule, librarySort].forEach(control => {
-    control.addEventListener('change', filterPublications);
-});
 libraryClear.addEventListener('click', () => {
     librarySearch.value = '';
-    libraryBrand.value = '';
-    libraryModel.value = '';
-    libraryYear.value = '';
-    libraryEngine.value = '';
-    libraryModule.value = '';
-    librarySort.value = 'relevance';
-    populateDependentFilters();
     filterPublications();
     librarySearch.focus();
 });
