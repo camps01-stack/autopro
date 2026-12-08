@@ -385,6 +385,9 @@ function normalizeStoredRoles(data) {
     }
     if (!Array.isArray(data.ticketsSoporte)) data.ticketsSoporte = [];
     data.ticketsSoporte.forEach(ticket => {
+        if (ticket && typeof ticket === 'object' && !Array.isArray(ticket)) {
+            ticket.vistoPorStaff = ticket.vistoPorStaff === true;
+        }
         if (ticket && Array.isArray(ticket.mensajes)) {
             ticket.mensajes.forEach(message => {
                 if (message && typeof message.rol === 'string') {
@@ -700,6 +703,7 @@ function validateBackupData(data, archiveEntries) {
             || !supportTopics.includes(ticket.tema)
             || typeof ticket.asunto !== 'string' || !ticket.asunto.trim() || ticket.asunto.length > 120
             || !['Pendiente', 'Respondida'].includes(ticket.estado)
+            || (ticket.vistoPorStaff !== undefined && typeof ticket.vistoPorStaff !== 'boolean')
             || !Array.isArray(ticket.mensajes) || ticket.mensajes.length < 1) {
             throw new Error('El respaldo contiene una consulta de soporte inválida.');
         }
@@ -930,6 +934,7 @@ async function handleRequest(request, response) {
                     tema,
                     asunto,
                     estado: 'Pendiente',
+                    vistoPorStaff: false,
                     creadoEn: fecha,
                     actualizadoEn: fecha,
                     mensajes: [{
@@ -948,6 +953,48 @@ async function handleRequest(request, response) {
         } catch (error) {
             console.error('No se pudo crear la consulta de soporte:', error);
             sendJson(response, 500, { error: 'No se pudo crear la consulta de soporte.' });
+        }
+        return;
+    }
+
+    const supportInboxStateMatch = request.method === 'PATCH'
+        ? pathname.match(/^\/api\/soporte\/([a-f0-9-]+)\/bandeja$/i)
+        : null;
+    if (supportInboxStateMatch) {
+        if (!await staffOnly(request, response)) return;
+        let input;
+        try {
+            input = await readRequestBody(request);
+        } catch (error) {
+            sendJson(response, error.statusCode || 400, {
+                error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+            });
+            return;
+        }
+        if (!input || typeof input.visto !== 'boolean') {
+            sendJson(response, 400, { error: 'El estado de lectura debe ser visto o pendiente.' });
+            return;
+        }
+        try {
+            const ticket = await updateData(data => {
+                const tickets = Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : [];
+                const found = tickets.find(item => item.id === supportInboxStateMatch[1]);
+                if (!found) {
+                    const error = new Error('No se encontró la consulta de soporte.');
+                    error.statusCode = 404;
+                    throw error;
+                }
+                found.vistoPorStaff = input.visto;
+                return found;
+            });
+            sendJson(response, 200, { ticket: publicSupportTicket(ticket) });
+        } catch (error) {
+            if (error.statusCode === 404) {
+                sendJson(response, 404, { error: error.message });
+            } else {
+                console.error('No se pudo actualizar el estado de lectura del soporte:', error);
+                sendJson(response, 500, { error: 'No se pudo actualizar el estado de lectura.' });
+            }
         }
         return;
     }
@@ -1001,6 +1048,7 @@ async function handleRequest(request, response) {
                     fecha
                 });
                 found.estado = isStaff ? 'Respondida' : 'Pendiente';
+                found.vistoPorStaff = isStaff;
                 found.actualizadoEn = fecha;
                 return found;
             });

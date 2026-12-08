@@ -23,6 +23,7 @@ let editingPublicationId = null;
 let editingPublicationImage = null;
 let currentAdminId = null;
 let currentRole = null;
+let supportInboxPollInterval = null;
 let publicationModules = [];
 let nextModuleId = 0;
 let imageUploadLimitBytes = 5 * megabyte;
@@ -598,14 +599,46 @@ function renderSupportTickets(tickets) {
         subject.textContent = ticket.asunto;
         const metadata = document.createElement('p');
         metadata.className = 'text-xs text-slate-500 mt-1';
-        metadata.textContent = `${ticket.nombreUsuario} · ${ticket.tema} · ${ticket.estado}`;
+        metadata.textContent = `${ticket.nombreUsuario} · ${ticket.tema} · ${ticket.estado} · ${
+            ticket.vistoPorStaff ? 'Visto' : 'Pendiente de revisar'
+        }`;
         title.append(subject, metadata);
         const date = document.createElement('time');
         date.className = 'text-xs text-slate-500';
         date.textContent = ticket.actualizadoEn
             ? new Date(ticket.actualizadoEn).toLocaleString('es-MX')
             : 'Fecha no registrada';
-        heading.append(title, date);
+        const headerActions = document.createElement('div');
+        headerActions.className = 'flex shrink-0 flex-wrap items-center gap-2';
+        headerActions.appendChild(date);
+        const markSeen = document.createElement('button');
+        const isViewed = ticket.vistoPorStaff === true;
+        markSeen.type = 'button';
+        markSeen.className = `rounded-lg px-3 py-2 text-xs font-semibold ${
+            isViewed
+                ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+        }`;
+        markSeen.textContent = isViewed ? 'Marcar pendiente' : 'Marcar como visto';
+        markSeen.setAttribute('aria-pressed', String(isViewed));
+        markSeen.addEventListener('click', async () => {
+            markSeen.disabled = true;
+            try {
+                await requestJson(`/api/soporte/${encodeURIComponent(ticket.id)}/bandeja`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ visto: !isViewed })
+                });
+                showSupportAlert(isViewed ? 'Consulta marcada como pendiente.' : 'Consulta marcada como vista.', 'success');
+                await loadSupportTickets();
+            } catch (error) {
+                showSupportAlert(error.message);
+            } finally {
+                markSeen.disabled = false;
+            }
+        });
+        headerActions.appendChild(markSeen);
+        heading.append(title, headerActions);
         const messages = document.createElement('div');
         messages.className = 'space-y-3 mt-4';
         (Array.isArray(ticket.mensajes) ? ticket.mensajes : []).forEach(message => {
@@ -664,14 +697,32 @@ function renderSupportTickets(tickets) {
         empty.textContent = 'No hay consultas de soporte por el momento.';
         container.appendChild(empty);
     }
-    const pendingCount = tickets.filter(ticket => ticket.estado === 'Pendiente').length;
-    supportInboxCount.classList.toggle('hidden', pendingCount === 0);
-    supportInboxCount.textContent = pendingCount > 9 ? '9+' : String(pendingCount);
+    const unreadCount = tickets.filter(ticket => ticket.vistoPorStaff !== true).length;
+    supportInboxCount.classList.toggle('hidden', unreadCount === 0);
+    supportInboxCount.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
 }
 
 async function loadSupportTickets() {
     const tickets = await requestJson('/api/soporte');
     renderSupportTickets(Array.isArray(tickets) ? tickets : []);
+}
+
+function stopSupportInboxPolling() {
+    if (!supportInboxPollInterval) return;
+    window.clearInterval(supportInboxPollInterval);
+    supportInboxPollInterval = null;
+}
+
+function startSupportInboxPolling() {
+    stopSupportInboxPolling();
+    supportInboxPollInterval = window.setInterval(async () => {
+        if (supportInboxDialog.open) return;
+        try {
+            await loadSupportTickets();
+        } catch (error) {
+            showSupportAlert(error.message);
+        }
+    }, 30000);
 }
 
 async function openDashboard(user) {
@@ -698,9 +749,11 @@ async function openDashboard(user) {
     } catch (error) {
         showSupportAlert(error.message);
     }
+    startSupportInboxPolling();
 }
 
 async function initializeAdmin() {
+    stopSupportInboxPolling();
     hidePanels();
     try {
         const [status, session] = await Promise.all([
