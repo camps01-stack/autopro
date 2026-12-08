@@ -398,6 +398,12 @@ function normalizeStoredRoles(data) {
     data.ticketsSoporte.forEach(ticket => {
         if (ticket && typeof ticket === 'object' && !Array.isArray(ticket)) {
             ticket.vistoPorStaff = ticket.vistoPorStaff === true;
+            if (typeof ticket.vistoPorTecnico !== 'boolean') {
+                const messages = Array.isArray(ticket.mensajes) ? ticket.mensajes : [];
+                const lastMessage = messages[messages.length - 1];
+                ticket.vistoPorTecnico = !lastMessage
+                    || !['Administrador', 'Colaborador', supportReplyRole].includes(lastMessage.rol);
+            }
         }
         if (ticket && Array.isArray(ticket.mensajes)) {
             ticket.mensajes.forEach(message => {
@@ -715,6 +721,7 @@ function validateBackupData(data, archiveEntries) {
             || typeof ticket.asunto !== 'string' || !ticket.asunto.trim() || ticket.asunto.length > 120
             || !['Pendiente', 'Respondida'].includes(ticket.estado)
             || (ticket.vistoPorStaff !== undefined && typeof ticket.vistoPorStaff !== 'boolean')
+            || (ticket.vistoPorTecnico !== undefined && typeof ticket.vistoPorTecnico !== 'boolean')
             || !Array.isArray(ticket.mensajes) || ticket.mensajes.length < 1) {
             throw new Error('El respaldo contiene una consulta de soporte inválida.');
         }
@@ -946,6 +953,7 @@ async function handleRequest(request, response) {
                     asunto,
                     estado: 'Pendiente',
                     vistoPorStaff: false,
+                    vistoPorTecnico: true,
                     creadoEn: fecha,
                     actualizadoEn: fecha,
                     mensajes: [{
@@ -1010,6 +1018,61 @@ async function handleRequest(request, response) {
         return;
     }
 
+    const supportReceiptMatch = request.method === 'PATCH'
+        ? pathname.match(/^\/api\/soporte\/([a-f0-9-]+)\/lectura$/i)
+        : null;
+    if (supportReceiptMatch) {
+        const session = await getSession(request);
+        if (!session) {
+            sendJson(response, 401, { error: 'Inicia sesión para actualizar el estado de lectura.' });
+            return;
+        }
+        if (session.user.rol !== 'Técnico') {
+            sendJson(response, 403, { error: 'Solo las cuentas técnicas pueden marcar sus consultas como leídas.' });
+            return;
+        }
+        let input;
+        try {
+            input = await readRequestBody(request);
+        } catch (error) {
+            sendJson(response, error.statusCode || 400, {
+                error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+            });
+            return;
+        }
+        if (!input || typeof input.visto !== 'boolean') {
+            sendJson(response, 400, { error: 'El estado de lectura debe ser visto o pendiente.' });
+            return;
+        }
+        try {
+            const ticket = await updateData(data => {
+                const tickets = Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : [];
+                const found = tickets.find(item => item.id === supportReceiptMatch[1]);
+                if (!found) {
+                    const error = new Error('No se encontró la consulta de soporte.');
+                    error.statusCode = 404;
+                    throw error;
+                }
+                if (found.usuarioId !== session.user.id) {
+                    const error = new Error('No tienes permiso para actualizar esta consulta.');
+                    error.statusCode = 403;
+                    throw error;
+                }
+                found.vistoPorTecnico = input.visto;
+                return found;
+            });
+            sendJson(response, 200, { ticket: publicSupportTicket(ticket) });
+        } catch (error) {
+            if ([403, 404].includes(error.statusCode)) {
+                sendJson(response, error.statusCode, { error: error.message });
+            } else {
+                console.error('No se pudo actualizar el estado de lectura de la consulta:', error);
+                sendJson(response, 500, { error: 'No se pudo actualizar el estado de lectura.' });
+            }
+        }
+        return;
+    }
+
     const supportReplyMatch = request.method === 'POST'
         ? pathname.match(/^\/api\/soporte\/([a-f0-9-]+)\/respuestas$/i)
         : null;
@@ -1060,6 +1123,7 @@ async function handleRequest(request, response) {
                 });
                 found.estado = isStaff ? 'Respondida' : 'Pendiente';
                 found.vistoPorStaff = isStaff;
+                found.vistoPorTecnico = !isStaff;
                 found.actualizadoEn = fecha;
                 return found;
             });

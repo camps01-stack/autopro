@@ -93,8 +93,12 @@ function renderSupportTickets(tickets) {
         subject.textContent = ticket.asunto;
         const metadata = document.createElement('p');
         metadata.className = 'text-xs text-slate-500 mt-1';
+        const hasReply = ticket.estado === 'Respondida';
+        const isRead = ticket.vistoPorTecnico === true;
         metadata.textContent = `${ticket.tema} · ${
-            ticket.estado === 'Respondida' ? 'Te respondimos' : 'Pendiente de respuesta'
+            hasReply
+                ? (isRead ? 'Respuesta leída/recibida' : 'Respuesta nueva sin leer')
+                : 'Pendiente de respuesta'
         }`;
         title.append(subject, metadata);
         const date = document.createElement('time');
@@ -102,7 +106,41 @@ function renderSupportTickets(tickets) {
         date.textContent = ticket.actualizadoEn
             ? new Date(ticket.actualizadoEn).toLocaleString('es-MX')
             : 'Fecha no registrada';
-        heading.append(title, date);
+        const headerActions = document.createElement('div');
+        headerActions.className = 'flex shrink-0 flex-wrap items-center gap-2';
+        headerActions.appendChild(date);
+        if (hasReply) {
+            const markRead = document.createElement('button');
+            markRead.type = 'button';
+            markRead.className = `rounded-lg px-3 py-2 text-xs font-semibold ${
+                isRead
+                    ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+            }`;
+            markRead.textContent = isRead ? 'Marcar no leído' : 'Marcar leído/recibido';
+            markRead.setAttribute('aria-pressed', String(isRead));
+            markRead.addEventListener('click', async () => {
+                markRead.disabled = true;
+                try {
+                    await requestJson(`/api/soporte/${encodeURIComponent(ticket.id)}/lectura`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ visto: !isRead })
+                    });
+                    showSupportAlert(
+                        isRead ? 'La respuesta quedó marcada como no leída.' : 'Respuesta marcada como leída/recibida.',
+                        'success'
+                    );
+                    await loadSupportTickets();
+                } catch (error) {
+                    showSupportAlert(error.message);
+                } finally {
+                    markRead.disabled = false;
+                }
+            });
+            headerActions.appendChild(markRead);
+        }
+        heading.append(title, headerActions);
         const messages = document.createElement('div');
         messages.className = 'space-y-3 mt-4';
         (Array.isArray(ticket.mensajes) ? ticket.mensajes : []).forEach(message => {
@@ -167,11 +205,11 @@ async function loadSupportTickets() {
     const tickets = await requestJson('/api/soporte');
     const safeTickets = Array.isArray(tickets) ? tickets : [];
     renderSupportTickets(safeTickets);
-    const answeredCount = safeTickets.filter(ticket => ticket.estado === 'Respondida').length;
-    supportReplyCount.classList.toggle('hidden', answeredCount === 0);
-    supportReplyCount.textContent = answeredCount > 9 ? '9+' : String(answeredCount);
-    supportOpen.setAttribute('aria-label', answeredCount
-        ? `Soporte técnico: ${answeredCount} ${answeredCount === 1 ? 'respuesta nueva' : 'respuestas nuevas'}`
+    const unreadCount = safeTickets.filter(ticket => ticket.vistoPorTecnico !== true).length;
+    supportReplyCount.classList.toggle('hidden', unreadCount === 0);
+    supportReplyCount.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+    supportOpen.setAttribute('aria-label', unreadCount
+        ? `Soporte técnico: ${unreadCount} ${unreadCount === 1 ? 'respuesta nueva sin leer' : 'respuestas nuevas sin leer'}`
         : 'Abrir soporte técnico');
 }
 

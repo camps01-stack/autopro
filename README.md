@@ -34,7 +34,7 @@ Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administr
 - **Técnico:** consulta la biblioteca y puede crear y responder sus propios tickets de soporte.
 
 Las respuestas de Administradores y Colaboradores se muestran como **Soporte Técnico**, sin exponer sus nombres personales.
-En la bandeja, Administradores y Colaboradores pueden marcar cada consulta como vista o pendiente; el contador indica las consultas sin revisar y un nuevo mensaje de un Técnico vuelve a marcar el ticket como pendiente.
+En la bandeja, Administradores y Colaboradores pueden marcar cada consulta como vista o pendiente; el contador indica las consultas sin revisar y un nuevo mensaje de un Técnico vuelve a marcar el ticket como pendiente. Los Técnicos también pueden marcar las respuestas como leídas/recibidas; las nuevas respuestas aparecen en el contador del botón de soporte.
 
 El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo. Si un usuario suspendido ingresa su contraseña correcta, verá un aviso para comunicarse con el administrador; las credenciales incorrectas siguen recibiendo un mensaje genérico.
 
