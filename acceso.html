@@ -97,8 +97,50 @@
             <div id="library-alert" class="hidden mb-4 p-3 rounded-xl text-sm font-semibold" role="status"></div>
             <p class="text-xs text-slate-500 mb-2">Modo de solo lectura. Las marcas se ordenan por aperturas globales de sus carpetas; las que aún no tienen historial aparecen alfabéticamente. Solo se guarda el total por marca, sin identificar usuarios.</p>
             <p class="text-xs text-slate-500 mb-5">Las carpetas muestran los datos registrados; si falta un modelo, año o motor, la biblioteca omite ese nivel para que puedas llegar a la categoría. Cada ficha identifica los campos sin información como “No registrado”.</p>
-            <label for="library-search" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Buscar en toda la biblioteca</label>
-            <input id="library-search" type="search" placeholder="Ej. Toyota Corolla, 2020, ABS" class="library-search w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+            <div class="library-toolbar bg-white p-4 rounded-2xl border border-slate-200 mb-4">
+                <label for="library-search" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Buscar en toda la biblioteca</label>
+                <div class="flex gap-2">
+                    <input id="library-search" type="search" placeholder="Ej. Toyota Corolla, 2020, ABS" class="library-search flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                    <button id="library-clear" type="button" class="px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50" aria-label="Limpiar búsqueda">
+                        Limpiar
+                    </button>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-3">
+                    <div>
+                        <label for="library-brand" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Marca</label>
+                        <select id="library-brand" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todas</option></select>
+                    </div>
+                    <div>
+                        <label for="library-model" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Modelo</label>
+                        <select id="library-model" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todos</option></select>
+                    </div>
+                    <div>
+                        <label for="library-year" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Año</label>
+                        <select id="library-year" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todos</option></select>
+                    </div>
+                    <div>
+                        <label for="library-engine" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Motor</label>
+                        <select id="library-engine" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todos</option></select>
+                    </div>
+                    <div>
+                        <label for="library-module" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Módulo</label>
+                        <select id="library-module" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todos</option></select>
+                    </div>
+                    <div>
+                        <label for="library-category" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Categoría</label>
+                        <select id="library-category" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"><option value="">Todas</option></select>
+                    </div>
+                    <div>
+                        <label for="library-sort" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Ordenar</label>
+                        <select id="library-sort" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                            <option value="relevance">Más relevantes</option>
+                            <option value="title">Título A-Z</option>
+                            <option value="brand">Marca A-Z</option>
+                            <option value="newest">Más recientes</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
             <p id="library-count" class="text-xs text-slate-500 mt-3 mb-4" role="status"></p>
             <div id="library-publications" class="space-y-4"></div>
         </section>

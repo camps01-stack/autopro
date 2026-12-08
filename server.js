@@ -1332,14 +1332,20 @@ async function handleRequest(request, response) {
         const modelo = typeof publicationInput.modelo === 'string' ? publicationInput.modelo.trim() : '';
         const anio = Number(publicationInput.anio);
         const motor = typeof publicationInput.motor === 'string' ? publicationInput.motor.trim() : '';
-        const modulo = typeof publicationInput.modulo === 'string' ? publicationInput.modulo.trim() : '';
+        const modulo = typeof publicationInput.modulo === 'string'
+            ? [...new Set(publicationInput.modulo
+                .split(/[\n,;|]/)
+                .map(value => value.trim())
+                .filter(Boolean))]
+                .join(', ')
+            : '';
         const conectores = typeof publicationInput.conectores === 'string' ? publicationInput.conectores.trim() : '';
         const categoria = typeof publicationInput.categoria === 'string' ? publicationInput.categoria.trim() : '';
         const imagen = publicationInput.imagen === '' ? null : publicationInput.imagen;
         if (!titulo || titulo.length > 150 || !contenido || contenido.length > 10_000
             || !marca || marca.length > 100 || !modelo || modelo.length > 100
             || !Number.isInteger(anio) || anio < 1886 || anio > 2100
-            || !motor || motor.length > 100 || !modulo || modulo.length > 100
+            || !motor || motor.length > 100 || !modulo || modulo.length > 500
             || !conectores || conectores.length > 2000
             || !categoria || categoria.length > 100
             || (imagen !== null && !isAllowedImageUrl(imagen))) {

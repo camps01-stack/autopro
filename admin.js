@@ -47,13 +47,41 @@ async function requestJson(url, options = {}) {
 }
 
 async function loadPublications() {
-    const publications = await requestJson('/api/admin/publicaciones');
+    let publications = await requestJson('/api/admin/publicaciones');
     publicationsList.replaceChildren();
+
+    const search = document.getElementById('admin-publication-search');
+    const sort = document.getElementById('admin-publication-sort');
+    const term = String(search?.value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+    if (term) {
+        publications = publications.filter(publication => [
+            publication.titulo,
+            publication.contenido,
+            publication.marca,
+            publication.modelo,
+            publication.anio,
+            publication.motor,
+            publication.modulo,
+            publication.conectores,
+            publication.categoria
+        ].some(value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').includes(term)));
+    }
+    publications = [...publications].sort((left, right) => {
+        if (sort?.value === 'title') {
+            return String(left.titulo || '').localeCompare(String(right.titulo || ''), 'es', { numeric: true, sensitivity: 'base' });
+        }
+        if (sort?.value === 'brand') {
+            return String(left.marca || '').localeCompare(String(right.marca || ''), 'es', { numeric: true, sensitivity: 'base' });
+        }
+        return new Date(right.fechaPublicacion || 0).getTime() - new Date(left.fechaPublicacion || 0).getTime();
+    });
 
     if (!publications.length) {
         const emptyMessage = document.createElement('p');
         emptyMessage.className = 'text-sm text-slate-500 bg-white p-5 rounded-2xl';
-        emptyMessage.textContent = 'Todavía no hay publicaciones.';
+        emptyMessage.textContent = term
+            ? 'No hay publicaciones que coincidan con la búsqueda.'
+            : 'Todavía no hay publicaciones.';
         publicationsList.appendChild(emptyMessage);
         return;
     }
@@ -131,7 +159,8 @@ async function loadPublications() {
             document.getElementById('publicacion-modelo').value = publication.modelo || '';
             document.getElementById('publicacion-anio').value = publication.anio || '';
             document.getElementById('publicacion-motor').value = publication.motor || '';
-            document.getElementById('publicacion-modulo').value = publication.modulo || '';
+            document.getElementById('publicacion-modulo').value =
+                String(publication.modulo || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean).join('\n');
             document.getElementById('publicacion-conectores').value = publication.conectores || '';
             document.getElementById('publicacion-categoria').value = publication.categoria || '';
             document.getElementById('publicar-btn').textContent = 'Guardar cambios';
@@ -289,6 +318,7 @@ async function initializeAdmin() {
 
 document.getElementById('form-admin-setup').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const payload = {
         nombre: document.getElementById('setup-nombre').value.trim(),
         email: document.getElementById('setup-email').value.trim(),
@@ -304,7 +334,7 @@ document.getElementById('form-admin-setup').addEventListener('submit', async eve
             headers,
             body: JSON.stringify(payload)
         });
-        event.currentTarget.reset();
+        form.reset();
         await openDashboard(result.usuario);
         showAlert('Cuenta administradora creada. Ya puedes publicar contenido.', 'success');
     } catch (error) {
@@ -378,6 +408,7 @@ document.getElementById('btn-show-reset').addEventListener('click', () => {
 
 resetForm.addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const button = document.getElementById('btn-admin-reset');
     button.disabled = true;
     try {
@@ -397,7 +428,7 @@ resetForm.addEventListener('submit', async event => {
             })
         });
         document.getElementById('admin-email').value = document.getElementById('reset-email').value.trim();
-        event.currentTarget.reset();
+        form.reset();
         resetPanel.classList.add('hidden');
         showAlert('Contraseña restablecida. Ya puedes iniciar sesión.', 'success');
     } catch (error) {
@@ -409,6 +440,7 @@ resetForm.addEventListener('submit', async event => {
 
 document.getElementById('form-admin-login').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const payload = {
         email: document.getElementById('admin-email').value.trim(),
         password: document.getElementById('admin-password').value
@@ -423,7 +455,7 @@ document.getElementById('form-admin-login').addEventListener('submit', async eve
             await requestJson('/api/logout', { method: 'POST' });
             throw new Error('Esta cuenta no tiene permisos de administrador.');
         }
-        event.currentTarget.reset();
+        form.reset();
         await openDashboard(result.usuario);
     } catch (error) {
         showAlert(error.message);
@@ -478,7 +510,11 @@ publicationForm.addEventListener('submit', async event => {
                 modelo: document.getElementById('publicacion-modelo').value.trim(),
                 anio: Number(document.getElementById('publicacion-anio').value),
                 motor: document.getElementById('publicacion-motor').value.trim(),
-                modulo: document.getElementById('publicacion-modulo').value.trim(),
+                modulo: document.getElementById('publicacion-modulo').value
+                    .split(/[\n,;|]/)
+                    .map(value => value.trim())
+                    .filter(Boolean)
+                    .join(', '),
                 conectores: document.getElementById('publicacion-conectores').value.trim(),
                 categoria: document.getElementById('publicacion-categoria').value.trim(),
                 imagen: imagen || editingPublicationImage || ''
@@ -543,6 +579,7 @@ document.getElementById('exportar-backup').addEventListener('click', async event
 
 document.getElementById('form-importar').addEventListener('submit', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const file = document.getElementById('archivo-respaldo').files[0];
     if (!file || !file.name.toLowerCase().endsWith('.zip') || file.size > backupImportLimitBytes) {
         showAlert(`Selecciona un archivo ZIP de respaldo de máximo ${formatMegabytes(backupImportLimitBytes)}.`);
@@ -563,7 +600,7 @@ document.getElementById('form-importar').addEventListener('submit', async event 
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'No se pudo importar el respaldo.');
 
-        event.currentTarget.reset();
+        form.reset();
         await initializeAdmin();
         showAlert(`Respaldo restaurado: ${result.publicaciones} publicaciones y ${result.imagenes} imágenes. Inicia sesión nuevamente.`, 'success');
     } catch (error) {
@@ -573,4 +610,6 @@ document.getElementById('form-importar').addEventListener('submit', async event 
     }
 });
 
+document.getElementById('admin-publication-search')?.addEventListener('input', loadPublications);
+document.getElementById('admin-publication-sort')?.addEventListener('change', loadPublications);
 document.addEventListener('DOMContentLoaded', initializeAdmin);
