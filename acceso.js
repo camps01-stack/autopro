@@ -48,6 +48,7 @@ async function showLibrary(user) {
     filterPublications();
     const isTechnician = user.rol === 'Técnico';
     supportOpen.classList.toggle('hidden', !isTechnician);
+    supportOpen.classList.toggle('inline-flex', isTechnician);
     if (supportPollInterval) {
         window.clearInterval(supportPollInterval);
         supportPollInterval = null;
@@ -633,6 +634,7 @@ document.getElementById('logout-button').addEventListener('click', async event =
         }
         if (supportDialog.open) supportDialog.close();
         supportOpen.classList.add('hidden');
+        supportOpen.classList.remove('inline-flex');
         libraryPanel.classList.add('hidden');
         authPanel.classList.remove('hidden');
         showAlert(loginAlert, 'Sesión cerrada.', 'success');
