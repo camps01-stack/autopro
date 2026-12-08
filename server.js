@@ -304,7 +304,7 @@ async function readDataFromSupabase() {
     } else {
         throw new Error('No existe el estado inicial de Autopro en Supabase.');
     }
-    return normalizeStoredRoles({
+    const data = normalizeStoredRoles({
         ...statePayload,
         usuarios: users.map(user => ({
             id: user.id,
@@ -332,6 +332,17 @@ async function readDataFromSupabase() {
             fechaPublicacion: item.created_at
         }))
     });
+    const contactInfo = data.informacionContacto;
+    if (contactInfo
+        && contactInfo.telefono === '+58 424 495 9751'
+        && contactInfo.email === 'campsalejandro01@gmail.com'
+        && contactInfo.direccion === 'Venezuela') {
+        contactInfo.telefono = seedData.informacionContacto.telefono;
+        contactInfo.email = seedData.informacionContacto.email;
+        contactInfo.direccion = seedData.informacionContacto.direccion;
+        await persistData(data);
+    }
+    return data;
 }
 
 async function writeDataFile(data) {
