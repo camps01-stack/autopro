@@ -311,14 +311,7 @@ function renderFolders(publications, container, depth = 0, moduleFilter = '') {
     sortedFolders.forEach(folder => {
         const section = document.createElement('details');
         section.className = 'folder-section bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden';
-        const hasActiveSearch = Boolean(
-            librarySearch.value.trim()
-            || libraryBrand.value
-            || libraryModel.value
-            || libraryYear.value
-            || libraryEngine.value
-            || libraryModule.value
-        );
+        const hasActiveSearch = Boolean(librarySearch.value.trim());
         if (hasActiveSearch && levelIndex <= 1) section.open = true;
         if (levelIndex === 0) {
             section.dataset.brandKey = folder.label.toLocaleLowerCase('es');
