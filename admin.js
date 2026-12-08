@@ -46,6 +46,172 @@ async function requestJson(url, options = {}) {
     return result;
 }
 
+function createAdminPublicationCard(publication) {
+    const card = document.createElement('article');
+    card.className = 'bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between';
+
+    const details = document.createElement('div');
+    details.className = 'min-w-0';
+    const title = document.createElement('h3');
+    title.className = 'font-bold text-slate-900';
+    title.textContent = publication.titulo;
+    const date = document.createElement('p');
+    date.className = 'text-xs text-slate-500 mt-1';
+    date.textContent = publication.fechaPublicacion
+        ? new Date(publication.fechaPublicacion).toLocaleString('es-MX')
+        : 'Fecha no registrada';
+    details.append(title, date);
+    const metadata = [
+        publication.marca,
+        publication.modelo,
+        publication.anio,
+        publication.motor,
+        publication.modulo,
+        publication.categoria
+    ].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
+    if (metadata) {
+        const tags = document.createElement('p');
+        tags.className = 'text-xs text-slate-600 mt-1';
+        tags.textContent = metadata;
+        details.appendChild(tags);
+    }
+    if (publication.conectores) {
+        const connectors = document.createElement('p');
+        connectors.className = 'text-xs text-slate-600 mt-1 whitespace-pre-line';
+        connectors.textContent = `Conectores: ${publication.conectores}`;
+        details.appendChild(connectors);
+    }
+    if (publication.imagenProtegida) {
+        const image = document.createElement('a');
+        image.href = publication.imagenProtegida;
+        image.target = '_blank';
+        image.rel = 'noreferrer';
+        image.className = 'text-xs text-lime-700 underline mt-2 inline-block';
+        image.textContent = 'Ver diagrama';
+        details.appendChild(image);
+    }
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
+    deleteButton.textContent = 'Eliminar';
+    deleteButton.addEventListener('click', async () => {
+        if (!window.confirm(`¿Eliminar la publicación "${publication.titulo}"?`)) return;
+        try {
+            await requestJson(`/api/admin/publicaciones/${encodeURIComponent(publication.id)}`, {
+                method: 'DELETE'
+            });
+            showAlert('Publicación eliminada.', 'success');
+            await loadPublications();
+        } catch (error) {
+            showAlert(error.message);
+        }
+    });
+
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200';
+    editButton.textContent = 'Editar';
+    editButton.addEventListener('click', () => {
+        editingPublicationId = publication.id;
+        editingPublicationImage = publication.imagen || null;
+        document.getElementById('publicacion-titulo').value = publication.titulo;
+        document.getElementById('publicacion-contenido').value = publication.contenido;
+        document.getElementById('publicacion-marca').value = publication.marca || '';
+        document.getElementById('publicacion-modelo').value = publication.modelo || '';
+        document.getElementById('publicacion-anio').value = publication.anio || '';
+        document.getElementById('publicacion-motor').value = publication.motor || '';
+        document.getElementById('publicacion-modulo').value =
+            String(publication.modulo || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean).join('\n');
+        document.getElementById('publicacion-conectores').value = publication.conectores || '';
+        document.getElementById('publicacion-categoria').value = publication.categoria || '';
+        document.getElementById('publicar-btn').textContent = 'Guardar cambios';
+        publicationForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    const actions = document.createElement('div');
+    actions.className = 'flex gap-2';
+    actions.append(editButton, deleteButton);
+    card.append(details, actions);
+    return card;
+}
+
+const adminPublicationFolderLevels = [
+    { field: 'marca', label: 'marca' },
+    { field: 'modelo', label: 'modelo' },
+    { field: 'anio', label: 'año' },
+    { field: 'motor', label: 'motor' },
+    { field: 'modulo', label: 'módulo' },
+    { field: 'categoria', label: 'categoría' }
+];
+
+function renderAdminPublicationFolders(publications, container, depth = 0) {
+    let levelIndex = depth;
+    while (levelIndex < adminPublicationFolderLevels.length
+        && publications.every(publication => {
+            const value = publication[adminPublicationFolderLevels[levelIndex].field];
+            return value === null || value === undefined || String(value).trim() === '';
+        })) {
+        levelIndex += 1;
+    }
+
+    if (levelIndex >= adminPublicationFolderLevels.length) {
+        const sort = document.getElementById('admin-publication-sort');
+        const sorted = [...publications].sort((left, right) => {
+            if (sort?.value === 'title') {
+                return String(left.titulo || '').localeCompare(String(right.titulo || ''), 'es', { numeric: true, sensitivity: 'base' });
+            }
+            if (sort?.value === 'brand') {
+                return String(left.marca || '').localeCompare(String(right.marca || ''), 'es', { numeric: true, sensitivity: 'base' });
+            }
+            return new Date(right.fechaPublicacion || 0).getTime() - new Date(left.fechaPublicacion || 0).getTime();
+        });
+        sorted.forEach(publication => container.appendChild(createAdminPublicationCard(publication)));
+        return;
+    }
+
+    const level = adminPublicationFolderLevels[levelIndex];
+    const folders = new Map();
+    publications.forEach(publication => {
+        const rawValue = publication[level.field];
+        const label = rawValue === null || rawValue === undefined || String(rawValue).trim() === ''
+            ? `Sin ${level.label}`
+            : String(rawValue).trim();
+        const key = label.toLocaleLowerCase('es');
+        if (!folders.has(key)) folders.set(key, { label, publications: [] });
+        folders.get(key).publications.push(publication);
+    });
+
+    Array.from(folders.values())
+        .sort((left, right) => left.label.localeCompare(right.label, 'es', {
+            numeric: true,
+            sensitivity: 'base'
+        }))
+        .forEach(folder => {
+            const section = document.createElement('details');
+            section.className = 'folder-section bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden';
+            const heading = document.createElement('summary');
+            heading.className = `folder-heading cursor-pointer px-5 py-4 font-semibold text-slate-800 hover:bg-slate-50${levelIndex === 0 ? ' brand-folder-heading' : ''}`;
+            const name = document.createElement('span');
+            name.className = levelIndex === 0 ? 'brand-folder-name' : 'flex-1';
+            name.textContent = folder.label;
+            const count = document.createElement('span');
+            count.className = 'folder-count';
+            count.textContent = `${folder.publications.length} ${folder.publications.length === 1 ? 'publicación' : 'publicaciones'}`;
+            const caret = document.createElement('span');
+            caret.className = 'folder-caret text-lg text-slate-400';
+            caret.textContent = '⌄';
+            caret.setAttribute('aria-hidden', 'true');
+            heading.append(name, count, caret);
+
+            const contents = document.createElement('div');
+            contents.className = 'px-4 pb-4 space-y-3';
+            section.append(heading, contents);
+            container.appendChild(section);
+            renderAdminPublicationFolders(folder.publications, contents, levelIndex + 1);
+        });
+}
+
 async function loadPublications() {
     let publications = await requestJson('/api/admin/publicaciones');
     publicationsList.replaceChildren();
@@ -86,93 +252,7 @@ async function loadPublications() {
         return;
     }
 
-    publications.forEach(publication => {
-        const card = document.createElement('article');
-        card.className = 'bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between';
-
-        const details = document.createElement('div');
-        details.className = 'min-w-0';
-        const title = document.createElement('h3');
-        title.className = 'font-bold text-slate-900';
-        title.textContent = publication.titulo;
-        const date = document.createElement('p');
-        date.className = 'text-xs text-slate-500 mt-1';
-        date.textContent = new Date(publication.fechaPublicacion).toLocaleString('es-MX');
-        details.append(title, date);
-        const metadata = [
-            publication.marca,
-            publication.modelo,
-            publication.anio,
-            publication.motor,
-            publication.modulo,
-            publication.categoria
-        ].filter(value => value !== null && value !== undefined && value !== '').join(' · ');
-        if (metadata) {
-            const tags = document.createElement('p');
-            tags.className = 'text-xs text-slate-600 mt-1';
-            tags.textContent = metadata;
-            details.appendChild(tags);
-        }
-        if (publication.conectores) {
-            const connectors = document.createElement('p');
-            connectors.className = 'text-xs text-slate-600 mt-1 whitespace-pre-line';
-            connectors.textContent = `Conectores: ${publication.conectores}`;
-            details.appendChild(connectors);
-        }
-        if (publication.imagenProtegida) {
-            const image = document.createElement('a');
-            image.href = publication.imagenProtegida;
-            image.target = '_blank';
-            image.rel = 'noreferrer';
-            image.className = 'text-xs text-lime-700 underline mt-2 inline-block';
-            image.textContent = 'Ver diagrama';
-            details.appendChild(image);
-        }
-
-        const deleteButton = document.createElement('button');
-        deleteButton.type = 'button';
-        deleteButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
-        deleteButton.textContent = 'Eliminar';
-        deleteButton.addEventListener('click', async () => {
-            if (!window.confirm(`¿Eliminar la publicación "${publication.titulo}"?`)) return;
-            try {
-                await requestJson(`/api/admin/publicaciones/${encodeURIComponent(publication.id)}`, {
-                    method: 'DELETE'
-                });
-                showAlert('Publicación eliminada.', 'success');
-                await loadPublications();
-            } catch (error) {
-                showAlert(error.message);
-            }
-        });
-
-        const editButton = document.createElement('button');
-        editButton.type = 'button';
-        editButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200';
-        editButton.textContent = 'Editar';
-        editButton.addEventListener('click', () => {
-            editingPublicationId = publication.id;
-            editingPublicationImage = publication.imagen || null;
-            document.getElementById('publicacion-titulo').value = publication.titulo;
-            document.getElementById('publicacion-contenido').value = publication.contenido;
-            document.getElementById('publicacion-marca').value = publication.marca || '';
-            document.getElementById('publicacion-modelo').value = publication.modelo || '';
-            document.getElementById('publicacion-anio').value = publication.anio || '';
-            document.getElementById('publicacion-motor').value = publication.motor || '';
-            document.getElementById('publicacion-modulo').value =
-                String(publication.modulo || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean).join('\n');
-            document.getElementById('publicacion-conectores').value = publication.conectores || '';
-            document.getElementById('publicacion-categoria').value = publication.categoria || '';
-            document.getElementById('publicar-btn').textContent = 'Guardar cambios';
-            publicationForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
-
-        const actions = document.createElement('div');
-        actions.className = 'flex gap-2';
-        actions.append(editButton, deleteButton);
-        card.append(details, actions);
-        publicationsList.appendChild(card);
-    });
+    renderAdminPublicationFolders(publications, publicationsList);
 }
 
 async function loadUsers() {
