@@ -50,7 +50,7 @@
         <section id="admin-login" class="hidden bg-white p-7 sm:p-9 rounded-3xl border border-slate-200 shadow-sm">
             <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Acceso privado</span>
             <h1 class="text-3xl font-extrabold mt-2 mb-3">Administración Autopro</h1>
-            <p class="text-sm text-slate-600 mb-7">Inicia sesión con tu cuenta administradora para gestionar el contenido del sitio.</p>
+            <p class="text-sm text-slate-600 mb-7">Inicia sesión con una cuenta de administrador o colaborador.</p>
             <form id="form-admin-login" class="space-y-4">
                 <div>
                     <label for="admin-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo electrónico</label>
@@ -99,7 +99,7 @@
             <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
                 <div>
                     <span class="text-xs font-bold uppercase tracking-widest text-slate-500">Panel privado</span>
-                    <h1 class="text-3xl font-extrabold mt-2">Administrar contenido</h1>
+                    <h1 id="admin-dashboard-title" class="text-3xl font-extrabold mt-2">Panel de gestión</h1>
                     <p id="admin-welcome" class="text-sm text-slate-600 mt-2"></p>
                 </div>
                 <button id="admin-logout" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-white">
@@ -107,7 +107,7 @@
                 </button>
             </div>
 
-            <div class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mb-8">
+            <div id="publication-form-panel" class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mb-8">
                 <h2 class="text-xl font-bold mb-2">Crear publicación técnica</h2>
                 <p class="text-sm text-slate-600 mb-6">La publicación estará disponible en modo de solo lectura para los usuarios que inicien sesión.</p>
                 <form id="form-publicacion" class="space-y-4">
@@ -153,7 +153,7 @@
                 </form>
             </div>
 
-            <section>
+            <section id="publications-panel">
                 <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
                     <div>
                         <h2 class="text-xl font-bold">Publicaciones actuales</h2>
@@ -170,9 +170,21 @@
                 <div id="lista-publicaciones" class="space-y-4"></div>
             </section>
 
-            <section class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mt-10">
-                <h2 class="text-xl font-bold mb-2">Registrar usuarios</h2>
-                <p class="text-sm text-slate-600 mb-6">Crea cuentas básicas o agrega otros administradores. Solo un administrador puede usar este formulario.</p>
+            <section id="support-inbox" class="hidden bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mt-10">
+                <div class="flex items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-xl font-bold">Soporte técnico</h2>
+                        <p class="text-sm text-slate-600 mt-1">Consultas enviadas por los usuarios técnicos.</p>
+                    </div>
+                    <button id="support-inbox-refresh" type="button" class="px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Actualizar</button>
+                </div>
+                <div id="support-inbox-alert" class="hidden mb-4 p-3 rounded-xl text-sm font-semibold" role="status"></div>
+                <div id="support-inbox-list" class="space-y-4"></div>
+            </section>
+
+            <section id="user-creation-panel" class="bg-white p-7 rounded-3xl border border-slate-200 shadow-sm mt-10">
+                <h2 class="text-xl font-bold mb-2">Crear usuario</h2>
+                <p id="user-creation-description" class="text-sm text-slate-600 mb-6">Crea cuentas técnicas o de colaborador.</p>
                 <form id="form-usuario-admin" class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="usuario-admin-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
@@ -189,9 +201,8 @@
                     <div>
                         <label for="usuario-admin-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Tipo de cuenta</label>
                         <select id="usuario-admin-rol" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
-                            <option value="Técnico">Usuario básico: Técnico</option>
-                            <option value="Dueño de taller">Usuario básico: Dueño de taller</option>
-                            <option value="Aprendiz">Usuario básico: Aprendiz</option>
+                            <option value="Técnico">Técnico</option>
+                            <option value="Colaborador">Colaborador</option>
                             <option value="Administrador">Administrador</option>
                         </select>
                     </div>
@@ -199,43 +210,44 @@
                         Crear cuenta
                     </button>
                 </form>
-                <h3 class="font-bold mt-8 mb-2">Cuentas registradas</h3>
-                <p class="text-sm text-slate-600 mb-3">Puedes modificar los datos, suspender o reactivar el acceso, y eliminar cuentas. Tu propia cuenta no se puede administrar desde esta lista.</p>
-                <div id="lista-usuarios" class="space-y-2"></div>
-                <form id="form-editar-usuario" class="hidden mt-5 p-5 rounded-2xl border border-slate-200 bg-white space-y-4">
-                    <h4 class="font-bold">Editar cuenta</h4>
-                    <input id="editar-usuario-id" type="hidden">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label for="editar-usuario-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
-                            <input id="editar-usuario-nombre" type="text" required maxlength="100" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                <div id="user-management-panel">
+                    <h3 class="font-bold mt-8 mb-2">Cuentas registradas</h3>
+                    <p class="text-sm text-slate-600 mb-3">Modifica datos, roles y acceso de las cuentas. Tu propia cuenta no se administra desde esta lista.</p>
+                    <div id="lista-usuarios" class="space-y-2"></div>
+                    <form id="form-editar-usuario" class="hidden mt-5 p-5 rounded-2xl border border-slate-200 bg-white space-y-4">
+                        <h4 class="font-bold">Editar cuenta</h4>
+                        <input id="editar-usuario-id" type="hidden">
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label for="editar-usuario-nombre" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nombre</label>
+                                <input id="editar-usuario-nombre" type="text" required maxlength="100" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="editar-usuario-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo</label>
+                                <input id="editar-usuario-email" type="email" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="editar-usuario-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Tipo de cuenta</label>
+                                <select id="editar-usuario-rol" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                                    <option value="Técnico">Técnico</option>
+                                    <option value="Colaborador">Colaborador</option>
+                                    <option value="Administrador">Administrador</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="editar-usuario-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nueva contraseña (opcional)</label>
+                                <input id="editar-usuario-password" type="password" minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                            </div>
                         </div>
-                        <div>
-                            <label for="editar-usuario-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Correo</label>
-                            <input id="editar-usuario-email" type="email" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">Guardar cambios</button>
+                            <button id="cancelar-edicion-usuario" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Cancelar</button>
                         </div>
-                        <div>
-                            <label for="editar-usuario-rol" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Tipo de cuenta</label>
-                            <select id="editar-usuario-rol" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
-                                <option value="Técnico">Usuario básico: Técnico</option>
-                                <option value="Dueño de taller">Usuario básico: Dueño de taller</option>
-                                <option value="Aprendiz">Usuario básico: Aprendiz</option>
-                                <option value="Administrador">Administrador</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="editar-usuario-password" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Nueva contraseña (opcional)</label>
-                            <input id="editar-usuario-password" type="password" minlength="6" maxlength="128" autocomplete="new-password" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
-                        </div>
-                    </div>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800">Guardar cambios</button>
-                        <button id="cancelar-edicion-usuario" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Cancelar</button>
-                    </div>
-                </form>
+                    </form>
+                </div>
             </section>
 
-            <section class="bg-slate-900 text-white p-7 rounded-3xl mt-10">
+            <section id="backup-panel" class="bg-slate-900 text-white p-7 rounded-3xl mt-10">
                 <h2 class="text-xl font-bold mb-2">Respaldo de datos</h2>
                 <p class="text-sm text-slate-300 mb-5">
                     El ZIP incluye el JSON completo, cuentas con hashes de contraseña (nunca contraseñas en texto plano),

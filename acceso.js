@@ -9,6 +9,9 @@ const librarySearch = document.getElementById('library-search');
 const libraryClear = document.getElementById('library-clear');
 const libraryCount = document.getElementById('library-count');
 const libraryPublications = document.getElementById('library-publications');
+const supportPanel = document.getElementById('support-panel');
+const supportForm = document.getElementById('support-form');
+const supportTickets = document.getElementById('support-tickets');
 let allPublications = [];
 let brandOpenCounts = new Map();
 
@@ -39,6 +42,107 @@ async function showLibrary(user) {
     authPanel.classList.add('hidden');
     libraryPanel.classList.remove('hidden');
     filterPublications();
+    supportPanel.classList.toggle('hidden', user.rol !== 'Técnico');
+    if (user.rol === 'Técnico') {
+        try {
+            await loadSupportTickets();
+        } catch (error) {
+            showSupportAlert(error.message);
+        }
+    }
+}
+
+function showSupportAlert(message, type = 'error') {
+    const alert = document.getElementById('support-alert');
+    alert.textContent = message;
+    alert.className = `mb-4 p-3 rounded-xl text-sm font-semibold block ${
+        type === 'error'
+            ? 'bg-red-50 text-red-700 border border-red-200'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    }`;
+}
+
+function renderSupportTickets(tickets) {
+    supportTickets.replaceChildren();
+    tickets.forEach(ticket => {
+        const card = document.createElement('article');
+        card.className = 'rounded-xl border border-slate-200 bg-slate-50 p-4';
+        const heading = document.createElement('div');
+        heading.className = 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2';
+        const title = document.createElement('div');
+        const subject = document.createElement('h3');
+        subject.className = 'font-bold';
+        subject.textContent = ticket.asunto;
+        const metadata = document.createElement('p');
+        metadata.className = 'text-xs text-slate-500 mt-1';
+        metadata.textContent = `${ticket.tema} · ${ticket.estado}`;
+        title.append(subject, metadata);
+        const date = document.createElement('time');
+        date.className = 'text-xs text-slate-500';
+        date.textContent = ticket.actualizadoEn
+            ? new Date(ticket.actualizadoEn).toLocaleString('es-MX')
+            : 'Fecha no registrada';
+        heading.append(title, date);
+        const messages = document.createElement('div');
+        messages.className = 'space-y-3 mt-4';
+        (Array.isArray(ticket.mensajes) ? ticket.mensajes : []).forEach(message => {
+            const entry = document.createElement('div');
+            entry.className = 'rounded-xl bg-white border border-slate-200 p-3';
+            const label = document.createElement('p');
+            label.className = 'text-xs font-semibold text-slate-500 mb-1';
+            label.textContent = `${message.nombre} · ${message.rol} · ${
+                message.fecha ? new Date(message.fecha).toLocaleString('es-MX') : ''
+            }`;
+            const content = document.createElement('p');
+            content.className = 'text-sm text-slate-800 whitespace-pre-wrap break-words';
+            content.textContent = message.mensaje;
+            entry.append(label, content);
+            messages.appendChild(entry);
+        });
+        const form = document.createElement('form');
+        form.className = 'mt-4 flex flex-col sm:flex-row gap-2';
+        const input = document.createElement('textarea');
+        input.required = true;
+        input.maxLength = 4000;
+        input.rows = 2;
+        input.placeholder = 'Añade información o responde al equipo';
+        input.className = 'flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm';
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800';
+        submit.textContent = 'Responder';
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+                await requestJson(`/api/soporte/${encodeURIComponent(ticket.id)}/respuestas`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mensaje: input.value.trim() })
+                });
+                showSupportAlert('Tu mensaje se agregó a la consulta.', 'success');
+                await loadSupportTickets();
+            } catch (error) {
+                showSupportAlert(error.message);
+            } finally {
+                submit.disabled = false;
+            }
+        });
+        form.append(input, submit);
+        card.append(heading, messages, form);
+        supportTickets.appendChild(card);
+    });
+    if (!tickets.length) {
+        const empty = document.createElement('p');
+        empty.className = 'text-sm text-slate-500';
+        empty.textContent = 'Todavía no has enviado consultas de soporte.';
+        supportTickets.appendChild(empty);
+    }
+}
+
+async function loadSupportTickets() {
+    const tickets = await requestJson('/api/soporte');
+    renderSupportTickets(Array.isArray(tickets) ? tickets : []);
 }
 
 function normalizeSearchText(value) {
@@ -419,8 +523,7 @@ signupForm.addEventListener('submit', async event => {
             body: JSON.stringify({
                 nombre: document.getElementById('signup-nombre').value.trim(),
                 email,
-                password: document.getElementById('signup-password').value,
-                rol: document.getElementById('signup-rol').value
+                password: document.getElementById('signup-password').value
             })
         });
         signupForm.reset();
@@ -441,6 +544,38 @@ libraryClear.addEventListener('click', () => {
     librarySearch.focus();
 });
 
+supportForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = document.getElementById('support-submit');
+    button.disabled = true;
+    try {
+        await requestJson('/api/soporte', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                tema: document.getElementById('support-topic').value,
+                asunto: document.getElementById('support-subject').value.trim(),
+                mensaje: document.getElementById('support-message').value.trim()
+            })
+        });
+        supportForm.reset();
+        showSupportAlert('Consulta enviada. Te responderemos lo antes posible.', 'success');
+        await loadSupportTickets();
+    } catch (error) {
+        showSupportAlert(error.message);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+document.getElementById('support-refresh').addEventListener('click', async () => {
+    try {
+        await loadSupportTickets();
+    } catch (error) {
+        showSupportAlert(error.message);
+    }
+});
+
 document.getElementById('logout-button').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -449,6 +584,8 @@ document.getElementById('logout-button').addEventListener('click', async event =
         allPublications = [];
         librarySearch.value = '';
         libraryPublications.replaceChildren();
+        supportTickets.replaceChildren();
+        supportPanel.classList.add('hidden');
         libraryPanel.classList.add('hidden');
         authPanel.classList.remove('hidden');
         showAlert(loginAlert, 'Sesión cerrada.', 'success');

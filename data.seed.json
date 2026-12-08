@@ -44,6 +44,7 @@
     "horario": "Lun a Sab · 8:00 a 18:00 hrs"
   },
   "registros": [],
-  "usuarios": [],       
+  "usuarios": [],
+  "ticketsSoporte": [],
   "publicaciones": []
 }

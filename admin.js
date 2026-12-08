@@ -18,6 +18,7 @@ let resetAvailable = false;
 let editingPublicationId = null;
 let editingPublicationImage = null;
 let currentAdminId = null;
+let currentRole = null;
 let publicationModules = [];
 let nextModuleId = 0;
 let imageUploadLimitBytes = 5 * megabyte;
@@ -305,6 +306,11 @@ function createAdminPublicationCard(publication, moduleFilter = '') {
         details.appendChild(image);
     }
 
+    if (currentRole !== 'Administrador') {
+        card.appendChild(details);
+        return card;
+    }
+
     const deleteButton = document.createElement('button');
     deleteButton.type = 'button';
     deleteButton.className = 'shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-red-700 bg-red-50 hover:bg-red-100';
@@ -564,12 +570,125 @@ async function loadUsers() {
     }
 }
 
+function showSupportAlert(message, type = 'error') {
+    const alert = document.getElementById('support-inbox-alert');
+    alert.textContent = message;
+    alert.className = `mb-4 p-3 rounded-xl text-sm font-semibold block ${
+        type === 'error'
+            ? 'bg-red-50 text-red-700 border border-red-200'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    }`;
+}
+
+function renderSupportTickets(tickets) {
+    const container = document.getElementById('support-inbox-list');
+    container.replaceChildren();
+    tickets.forEach(ticket => {
+        const card = document.createElement('article');
+        card.className = 'rounded-2xl border border-slate-200 bg-slate-50 p-4';
+        const heading = document.createElement('div');
+        heading.className = 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2';
+        const title = document.createElement('div');
+        const subject = document.createElement('h3');
+        subject.className = 'font-bold text-slate-900';
+        subject.textContent = ticket.asunto;
+        const metadata = document.createElement('p');
+        metadata.className = 'text-xs text-slate-500 mt-1';
+        metadata.textContent = `${ticket.nombreUsuario} · ${ticket.tema} · ${ticket.estado}`;
+        title.append(subject, metadata);
+        const date = document.createElement('time');
+        date.className = 'text-xs text-slate-500';
+        date.textContent = ticket.actualizadoEn
+            ? new Date(ticket.actualizadoEn).toLocaleString('es-MX')
+            : 'Fecha no registrada';
+        heading.append(title, date);
+        const messages = document.createElement('div');
+        messages.className = 'space-y-3 mt-4';
+        (Array.isArray(ticket.mensajes) ? ticket.mensajes : []).forEach(message => {
+            const entry = document.createElement('div');
+            entry.className = 'rounded-xl bg-white border border-slate-200 p-3';
+            const label = document.createElement('p');
+            label.className = 'text-xs font-semibold text-slate-500 mb-1';
+            label.textContent = `${message.nombre} · ${message.rol} · ${
+                message.fecha ? new Date(message.fecha).toLocaleString('es-MX') : ''
+            }`;
+            const content = document.createElement('p');
+            content.className = 'text-sm text-slate-800 whitespace-pre-wrap break-words';
+            content.textContent = message.mensaje;
+            entry.append(label, content);
+            messages.appendChild(entry);
+        });
+        const form = document.createElement('form');
+        form.className = 'mt-4 flex flex-col sm:flex-row gap-2';
+        const input = document.createElement('textarea');
+        input.required = true;
+        input.maxLength = 4000;
+        input.rows = 2;
+        input.placeholder = 'Escribe una respuesta para el usuario técnico';
+        input.className = 'flex-1 px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm';
+        const submit = document.createElement('button');
+        submit.type = 'submit';
+        submit.className = 'px-4 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800';
+        submit.textContent = 'Responder';
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+                await requestJson(`/api/soporte/${encodeURIComponent(ticket.id)}/respuestas`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mensaje: input.value.trim() })
+                });
+                showSupportAlert('Respuesta enviada al usuario.', 'success');
+                await loadSupportTickets();
+            } catch (error) {
+                showSupportAlert(error.message);
+            } finally {
+                submit.disabled = false;
+            }
+        });
+        form.append(input, submit);
+        card.append(heading, messages, form);
+        container.appendChild(card);
+    });
+    if (!tickets.length) {
+        const empty = document.createElement('p');
+        empty.className = 'text-sm text-slate-500';
+        empty.textContent = 'No hay consultas de soporte por el momento.';
+        container.appendChild(empty);
+    }
+}
+
+async function loadSupportTickets() {
+    const tickets = await requestJson('/api/soporte');
+    renderSupportTickets(Array.isArray(tickets) ? tickets : []);
+}
+
 async function openDashboard(user) {
     hidePanels();
     dashboardPanel.classList.remove('hidden');
     currentAdminId = user.id;
+    currentRole = user.rol;
     document.getElementById('admin-welcome').textContent = `Sesión iniciada como ${user.nombre}.`;
-    await Promise.all([loadPublications(), loadUsers()]);
+    const isAdmin = currentRole === 'Administrador';
+    document.getElementById('user-management-panel').classList.toggle('hidden', !isAdmin);
+    document.getElementById('backup-panel').classList.toggle('hidden', !isAdmin);
+    document.getElementById('support-inbox').classList.remove('hidden');
+    document.getElementById('user-creation-description').textContent = isAdmin
+        ? 'Crea cuentas técnicas, colaboradoras o administradoras.'
+        : 'Como colaborador puedes crear cuentas técnicas.';
+    Array.from(document.getElementById('usuario-admin-rol').options).forEach(option => {
+        option.hidden = !isAdmin && option.value !== 'Técnico';
+    });
+    document.getElementById('usuario-admin-rol').value = 'Técnico';
+    const tasks = [loadPublications()];
+    if (isAdmin) tasks.push(loadUsers());
+    await Promise.all(tasks);
+    try {
+        await loadSupportTickets();
+    } catch (error) {
+        showSupportAlert(error.message);
+    }
 }
 
 async function initializeAdmin() {
@@ -596,7 +715,7 @@ async function initializeAdmin() {
             ? 'Ingresa el correo administrador, el token configurado en el servidor y una contraseña nueva.'
             : 'Esta opción requiere que el administrador del servidor configure AUTOPRO_ADMIN_RESET_TOKEN (mínimo 32 caracteres).';
         document.getElementById('btn-admin-reset').disabled = !resetAvailable;
-        if (session.usuario && session.usuario.rol === 'Administrador') {
+        if (session.usuario && ['Administrador', 'Colaborador'].includes(session.usuario.rol)) {
             await openDashboard(session.usuario);
         } else if (status.setupRequired) {
             if (setupTokenRequired) {
@@ -747,9 +866,9 @@ document.getElementById('form-admin-login').addEventListener('submit', async eve
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (result.usuario.rol !== 'Administrador') {
+        if (!['Administrador', 'Colaborador'].includes(result.usuario.rol)) {
             await requestJson('/api/logout', { method: 'POST' });
-            throw new Error('Esta cuenta no tiene permisos de administrador.');
+            throw new Error('Esta cuenta no tiene permisos para entrar al panel de gestión.');
         }
         form.reset();
         await openDashboard(result.usuario);
@@ -906,6 +1025,13 @@ document.getElementById('form-importar').addEventListener('submit', async event 
 
 document.getElementById('admin-publication-search')?.addEventListener('input', loadPublications);
 document.getElementById('admin-publication-sort')?.addEventListener('change', loadPublications);
+document.getElementById('support-inbox-refresh')?.addEventListener('click', async () => {
+    try {
+        await loadSupportTickets();
+    } catch (error) {
+        showSupportAlert(error.message);
+    }
+});
 document.addEventListener('DOMContentLoaded', () => {
     addModuleSection();
     initializeAdmin();

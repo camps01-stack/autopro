@@ -53,7 +53,7 @@ create table if not exists public.autopro_usuarios (
     id uuid primary key,
     nombre text not null check (char_length(nombre) between 1 and 100),
     email text not null,
-    rol text not null check (rol in ('Administrador', 'Técnico', 'Dueño de taller', 'Aprendiz')),
+    rol text not null check (rol in ('Administrador', 'Técnico', 'Colaborador')),
     activo boolean not null default true,
     password_salt text not null,
     password_hash text not null,
@@ -62,6 +62,16 @@ create table if not exists public.autopro_usuarios (
 
 alter table public.autopro_usuarios
     add column if not exists activo boolean not null default true;
+
+update public.autopro_usuarios
+set rol = 'Técnico'
+where rol in ('Dueño de taller', 'Aprendiz');
+
+alter table public.autopro_usuarios
+    drop constraint if exists autopro_usuarios_rol_check;
+alter table public.autopro_usuarios
+    add constraint autopro_usuarios_rol_check
+    check (rol in ('Administrador', 'Técnico', 'Colaborador'));
 
 create unique index if not exists autopro_usuarios_email_lower_unique
 on public.autopro_usuarios (lower(email));

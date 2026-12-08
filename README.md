@@ -17,17 +17,23 @@ npm.cmd start
 
 Abre `http://localhost:3000`. El servidor local escucha solo en la computadora actual.
 
-## Inicio de sesión para usuarios básicos
+## Cuentas técnicas
 
 1. Inicia el servidor desde PowerShell con `npm.cmd start` y abre `http://localhost:3000/acceso.html`.
-2. Si aún no tienes cuenta, usa **Crear cuenta básica**. Ingresa nombre, correo, una contraseña de 6 a 128 caracteres y elige tu perfil: **Técnico**, **Dueño de taller** o **Aprendiz**. El registro público no permite crear administradores.
+2. Si aún no tienes cuenta, usa **Crear cuenta**. Ingresa nombre, correo y una contraseña de 6 a 128 caracteres. El registro público solo crea cuentas **Técnico**.
 3. Después de crear la cuenta, escribe la contraseña y selecciona **Entrar a la biblioteca**. Si el administrador ya creó tu cuenta, omite el registro e inicia sesión con el correo y la contraseña que te proporcionó.
-4. Una vez dentro, podrás consultar publicaciones y sus diagramas o archivos adjuntos. Las cuentas básicas no pueden crear, editar ni eliminar publicaciones; esas acciones requieren una cuenta administradora.
+4. Una vez dentro, podrás consultar publicaciones y sus diagramas o archivos adjuntos. También puedes enviar dudas, sugerencias de mejora o solicitudes de información a soporte, seguir la conversación y responder en el mismo ticket. El plazo estimado de respuesta es desde el momento hasta aproximadamente 48 horas corridas; no es un tiempo garantizado.
 5. Selecciona **Cerrar sesión** al terminar. Si olvidaste la contraseña, solicita ayuda al administrador; el portal no ofrece recuperación automática para cuentas básicas.
 
 ## Panel de administración
 
-Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera. Después inicia sesión con esa cuenta para publicar, crear usuarios y administrar sus cuentas: editar nombre, correo, rol y contraseña; suspender o reactivar el acceso; y eliminar cuentas. Si un usuario suspendido ingresa su contraseña correcta, verá un aviso para comunicarse con el administrador; las credenciales incorrectas siguen recibiendo un mensaje genérico. El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo.
+Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera.
+
+- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios y sus roles; gestionar tickets de soporte; e importar y exportar respaldos.
+- **Colaborador:** puede publicar contenido nuevo, crear cuentas Técnico y responder tickets. No puede editar ni eliminar publicaciones, administrar cuentas existentes ni usar respaldos.
+- **Técnico:** consulta la biblioteca y puede crear y responder sus propios tickets de soporte.
+
+El panel protege la cuenta administradora con la que iniciaste sesión y requiere que quede al menos un administrador activo. Si un usuario suspendido ingresa su contraseña correcta, verá un aviso para comunicarse con el administrador; las credenciales incorrectas siguen recibiendo un mensaje genérico.
 
 ### Restablecer la contraseña de administrador
 
@@ -35,7 +41,7 @@ Configura `AUTOPRO_ADMIN_RESET_TOKEN` con un valor aleatorio de al menos 32 cara
 
 Las publicaciones y sus referencias se guardan en `data.json`; los medios se guardan en `uploads/`. Se aceptan imágenes, PDF y documentos Word/Excel (DOC, DOCX, XLS, XLSX) de hasta 5 MB en local. Cada módulo admite hasta 10 adjuntos y cada publicación hasta 50.
 
-El portal de usuarios está separado de la página principal: abre `http://localhost:3000/acceso.html` para crear una cuenta básica o iniciar sesión. Tras autenticarse, los usuarios pueden consultar la biblioteca en modo de solo lectura, organizada en carpetas virtuales por marca, modelo, año, motor y módulo. Si una publicación incluye varios módulos, aparecerá en cada carpeta correspondiente; sus archivos se muestran junto al módulo al que pertenecen. Las marcas se ordenan por cantidad global de aperturas de sus carpetas; los empates se resuelven alfabéticamente. Solo se guarda la marca y su contador, sin registrar la identidad de quien la abre. Cada publicación muestra marca, modelo, año, motor y módulos, y permite descargar los archivos adjuntos a cada módulo. La búsqueda abarca esos campos. Estas carpetas son una vista: no mueven archivos ni requieren cambios en la base de datos. Chevrolet, Honda, Toyota y Ford/Explorer muestran los logos entregados en `brand-logos/`; otras marcas conservan insignias visuales. Solo el administrador puede crear, editar o eliminar publicaciones. Los artículos no se envían a la página principal ni a su API pública.
+El portal de usuarios está separado de la página principal: abre `http://localhost:3000/acceso.html` para crear una cuenta Técnico o iniciar sesión. Tras autenticarse, los usuarios pueden consultar la biblioteca en modo de solo lectura, organizada en carpetas virtuales por marca, modelo, año, motor y módulo. Si una publicación incluye varios módulos, aparecerá en cada carpeta correspondiente; sus archivos se muestran junto al módulo al que pertenecen. Las marcas se ordenan por cantidad global de aperturas de sus carpetas; los empates se resuelven alfabéticamente. Solo se guarda la marca y su contador, sin registrar la identidad de quien la abre. Cada publicación muestra marca, modelo, año, motor y módulos, y permite descargar los archivos adjuntos a cada módulo. La búsqueda abarca esos campos. Estas carpetas son una vista: no mueven archivos ni requieren cambios en la base de datos. Chevrolet, Honda, Toyota y Ford/Explorer muestran los logos entregados en `brand-logos/`; otras marcas conservan insignias visuales. Administradores y Colaboradores pueden crear publicaciones; solo el Administrador puede editarlas o eliminarlas. Los artículos no se envían a la página principal ni a su API pública.
 
 ## Importar y exportar respaldos
 
@@ -60,11 +66,11 @@ Conserva el ZIP en un lugar privado: puede contener datos personales de clientes
 Las publicaciones se organizan por marca, modelo, año, motor y módulos repetibles; cada módulo puede tener varios archivos adjuntos. También se puede conservar un diagrama o imagen opcional. Los campos heredados de categoría, conectores e información técnica se mantienen en el almacenamiento para compatibilidad, pero ya no aparecen en el editor ni en las fichas. La aplicación puede trabajar en modo local o usar Supabase para guardar sus datos y medios. El servidor guarda perfiles (con roles) en `autopro_usuarios`, publicaciones en `autopro_publicaciones` y otros datos del sitio en `autopro_app_state`; imágenes, PDF y documentos Word/Excel se guardan en el bucket privado `autopro-media` (máximo 5 MB en local y 4 MB por archivo en Vercel). En Vercel se entregan mediante enlaces firmados temporales tras verificar la sesión.
 
 1. Crea un proyecto en [Supabase](https://supabase.com/) y guarda la contraseña de la base de datos en un lugar seguro.
-2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega o actualiza los campos de los módulos y sus adjuntos, incorpora el estado activo/suspendido de las cuentas, permite publicaciones sin el antiguo campo de contenido, actualiza la función de guardado y permite los formatos de medios en el bucket privado. El acceso a los datos y medios se gestiona desde el backend.
+2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega o actualiza los campos de los módulos y sus adjuntos, incorpora el estado activo/suspendido de las cuentas, migra los roles Dueño de taller y Aprendiz a Técnico, habilita Colaborador, permite publicaciones sin el antiguo campo de contenido, actualiza la función de guardado y permite los formatos de medios en el bucket privado. Los tickets se guardan en el estado de la aplicación. El acceso a los datos y medios se gestiona desde el backend.
 3. En **Project Settings > API Keys > Secret keys**, crea o copia la **Secret key** (empieza con `sb_secret_`) y copia también el **Project URL**. La clave tiene privilegios elevados: no la coloques en `admin.js`, `app.js`, HTML, ni en una variable `VITE_*` o `NEXT_PUBLIC_*`. La antigua `service_role` también se admite si tu proyecto solo muestra esa.
 4. Copia `.env.example` como `.env` en la raíz y reemplaza los valores de `SUPABASE_URL` y `SUPABASE_SECRET_KEY`. `.env` está excluido de Git. No compartas ni publiques esta clave.
 5. Ejecuta `npm.cmd install` si aún no instalaste las dependencias, luego `npm.cmd start` y abre `http://localhost:3000`. En el primer inicio con Supabase vacío, el servidor copia el contenido de `data.json` si existe; de lo contrario, usa `data.seed.json`.
-6. Visita `http://localhost:3000/admin.html`, crea la cuenta administradora inicial e inicia sesión. Desde el panel puedes crear más administradores y cuentas básicas; el registro público de `/acceso.html` solo permite cuentas básicas (Técnico, Dueño de taller o Aprendiz).
+6. Visita `http://localhost:3000/admin.html`, crea la cuenta administradora inicial e inicia sesión. Desde el panel puedes crear Administradores, Colaboradores y Técnicos. El registro público de `/acceso.html` solo permite crear cuentas Técnico.
 7. En el panel, crea publicaciones indicando marca, modelo, año y motor; agrega uno o varios módulos y adjunta hasta 10 archivos a cada módulo (50 por publicación). El diagrama o imagen sigue siendo opcional. Al editar, los archivos actuales se conservan; puedes añadir nuevos o quitar los que ya no correspondan. El bucket de medios es privado y el backend autoriza los enlaces según la sesión. Los usuarios autenticados pueden abrir o descargar los archivos; ningún sistema web puede impedir por completo que alguien los copie, fotografíe o guarde desde su navegador.
 8. Para Vercel, configura `SUPABASE_URL` y `SUPABASE_SECRET_KEY` como variables de entorno privadas. Solo si todavía no existe una cuenta administradora, configura temporalmente `AUTOPRO_ADMIN_SETUP_TOKEN` para crearla de forma segura.
 
@@ -100,7 +106,7 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 2. Abre `/admin.html`. Si ya tienes administrador, inicia sesión con esa cuenta.
 3. Si la instalación todavía no tiene administrador, crea uno desde esa pantalla usando el valor temporal de `AUTOPRO_ADMIN_SETUP_TOKEN`.
 4. Después de crear la cuenta, elimina `AUTOPRO_ADMIN_SETUP_TOKEN` en **Vercel > Settings > Environment Variables** y vuelve a desplegar. Conserva solo `SUPABASE_URL` y `SUPABASE_SECRET_KEY`.
-5. Desde el panel puedes crear usuarios básicos, subir publicaciones y editar sus datos. Los medios se guardan en el bucket privado de Supabase y se entregan mediante enlaces temporales solo a usuarios autenticados.
+5. Desde el panel, el Administrador puede crear usuarios de cualquiera de los tres roles, subir y administrar publicaciones y responder tickets. El Colaborador puede subir publicaciones nuevas, crear cuentas Técnico y responder tickets. Los medios se guardan en el bucket privado de Supabase y se entregan mediante enlaces temporales solo a usuarios autenticados.
 
 ### 5. Cambios y límites
 

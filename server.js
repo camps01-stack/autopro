@@ -31,6 +31,8 @@ const vercelRequestLimit = 4 * 1024 * 1024;
 const imageUploadLimit = vercelDeployment ? vercelRequestLimit : 5 * 1024 * 1024;
 const backupImportLimit = vercelDeployment ? vercelRequestLimit : 50 * 1024 * 1024;
 const port = Number(process.env.PORT) || 3000;
+const accountRoles = ['Administrador', 'Técnico', 'Colaborador'];
+const supportTopics = ['Duda', 'Mejora', 'Búsqueda'];
 const scrypt = promisify(scryptCallback);
 const sessions = new Map();
 const sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -99,7 +101,7 @@ const mediaTypesByExtension = {
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     '.xls': 'application/vnd.ms-excel',
     '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-};
+});
 
 function isAllowedMediaUrl(mediaUrl) {
     if (typeof mediaUrl !== 'string') return false;
@@ -257,7 +259,7 @@ function readData() {
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
             throw new Error('La estructura de data.json no es válida.');
         }
-        return data;
+        return normalizeStoredRoles(data);
     });
 }
 
@@ -269,6 +271,7 @@ function updateData(update) {
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
             throw new Error('La estructura de data.json no es válida.');
         }
+        normalizeStoredRoles(data);
         const result = await update(data);
         await persistData(data);
         return result;
@@ -279,6 +282,7 @@ function updateData(update) {
 }
 
 function replaceData(data) {
+    normalizeStoredRoles(data);
     const operation = writeQueue.then(() => persistData(data));
     writeQueue = operation.catch(() => {});
     return operation;
@@ -299,13 +303,13 @@ async function readDataFromSupabase() {
     } else {
         throw new Error('No existe el estado inicial de Autopro en Supabase.');
     }
-    return {
+    return normalizeStoredRoles({
         ...statePayload,
         usuarios: users.map(user => ({
             id: user.id,
             nombre: user.nombre,
             email: user.email,
-            rol: user.rol,
+            rol: normalizeAccountRole(user.rol),
             activo: user.activo !== false,
             passwordSalt: user.password_salt,
             passwordHash: user.password_hash,
@@ -326,7 +330,7 @@ async function readDataFromSupabase() {
             archivosPorModulo: item.archivos_por_modulo || [],
             fechaPublicacion: item.created_at
         }))
-    };
+    });
 }
 
 async function writeDataFile(data) {
@@ -360,10 +364,35 @@ function publicUser(user) {
         id: user.id,
         nombre: user.nombre,
         email: user.email,
-        rol: user.rol,
+        rol: normalizeAccountRole(user.rol),
         activo: user.activo !== false,
         fechaRegistro: user.fechaRegistro
     };
+}
+
+function normalizeAccountRole(role) {
+    return role === 'Dueño de taller' || role === 'Aprendiz' ? 'Técnico' : role;
+}
+
+function normalizeStoredRoles(data) {
+    if (Array.isArray(data.usuarios)) {
+        data.usuarios.forEach(user => {
+            if (user && typeof user.rol === 'string') {
+                user.rol = normalizeAccountRole(user.rol);
+            }
+        });
+    }
+    if (!Array.isArray(data.ticketsSoporte)) data.ticketsSoporte = [];
+    data.ticketsSoporte.forEach(ticket => {
+        if (ticket && Array.isArray(ticket.mensajes)) {
+            ticket.mensajes.forEach(message => {
+                if (message && typeof message.rol === 'string') {
+                    message.rol = normalizeAccountRole(message.rol);
+                }
+            });
+        }
+    });
+    return data;
 }
 
 async function getSession(request) {
@@ -386,7 +415,10 @@ async function getSession(request) {
         return {
             token,
             tokenHash,
-            user: rows[0].user_data,
+            user: {
+                ...rows[0].user_data,
+                rol: normalizeAccountRole(rows[0].user_data.rol)
+            },
             expiresAt: Date.parse(rows[0].expires_at)
         };
     }
@@ -397,7 +429,11 @@ async function getSession(request) {
         sessions.delete(token);
         return null;
     }
-    return { token, ...session };
+    return {
+        token,
+        ...session,
+        user: { ...session.user, rol: normalizeAccountRole(session.user.rol) }
+    };
 }
 
 function setSessionCookie(response, token, maxAge) {
@@ -628,7 +664,7 @@ function validateBackupData(data, archiveEntries) {
     const emails = new Set();
     for (const user of data.usuarios) {
         if (!user || typeof user.email !== 'string' || typeof user.nombre !== 'string'
-            || typeof user.rol !== 'string'
+            || ![...accountRoles, 'Dueño de taller', 'Aprendiz'].includes(user.rol)
             || !/^(?:[a-f0-9]{2}){4,64}$/i.test(user.passwordSalt || '')
             || !/^[a-f0-9]{128}$/i.test(user.passwordHash || '')) {
             throw new Error('El respaldo contiene una cuenta de usuario inválida.');
@@ -637,6 +673,28 @@ function validateBackupData(data, archiveEntries) {
         if (emails.has(normalizedEmail)) throw new Error('El respaldo contiene correos duplicados.');
         emails.add(normalizedEmail);
     }
+    if (data.ticketsSoporte !== undefined && !Array.isArray(data.ticketsSoporte)) {
+        throw new Error('El respaldo contiene una lista de consultas de soporte inválida.');
+    }
+    (Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : []).forEach(ticket => {
+        if (!ticket || typeof ticket.id !== 'string' || typeof ticket.usuarioId !== 'string'
+            || typeof ticket.nombreUsuario !== 'string'
+            || !supportTopics.includes(ticket.tema)
+            || typeof ticket.asunto !== 'string' || !ticket.asunto.trim() || ticket.asunto.length > 120
+            || !['Pendiente', 'Respondida'].includes(ticket.estado)
+            || !Array.isArray(ticket.mensajes) || ticket.mensajes.length < 1) {
+            throw new Error('El respaldo contiene una consulta de soporte inválida.');
+        }
+        ticket.mensajes.forEach(message => {
+            if (!message || typeof message.id !== 'string'
+                || ![...accountRoles, 'Dueño de taller', 'Aprendiz'].includes(message.rol)
+                || typeof message.nombre !== 'string'
+                || typeof message.mensaje !== 'string' || !message.mensaje.trim()
+                || message.mensaje.length > 4000) {
+                throw new Error('El respaldo contiene un mensaje de soporte inválido.');
+            }
+        });
+    });
     if (!data.usuarios.some(user => user.rol === 'Administrador')) {
         throw new Error('El respaldo debe conservar al menos una cuenta administradora.');
     }
@@ -731,6 +789,13 @@ async function adminOnly(request, response) {
     return false;
 }
 
+async function staffOnly(request, response) {
+    const session = await getSession(request);
+    if (session && ['Administrador', 'Colaborador'].includes(session.user.rol)) return session;
+    sendJson(response, 403, { error: 'Se requiere una cuenta de administrador o colaborador.' });
+    return null;
+}
+
 async function verifyCredentials(email, password) {
     const data = await readData();
     const user = Array.isArray(data.usuarios)
@@ -790,6 +855,145 @@ async function handleRequest(request, response) {
     if (request.method === 'GET' && pathname === '/api/sesion') {
         const session = await getSession(request);
         sendJson(response, 200, { usuario: session ? publicUser(session.user) : null });
+        return;
+    }
+
+    if (pathname === '/api/soporte' && ['GET', 'POST'].includes(request.method)) {
+        const session = await getSession(request);
+        if (!session) {
+            sendJson(response, 401, { error: 'Inicia sesión para consultar el soporte técnico.' });
+            return;
+        }
+        if (request.method === 'GET') {
+            try {
+                const data = await readData();
+                const isStaff = ['Administrador', 'Colaborador'].includes(session.user.rol);
+                const tickets = (Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : [])
+                    .filter(ticket => isStaff || ticket.usuarioId === session.user.id)
+                    .sort((left, right) => Date.parse(right.actualizadoEn) - Date.parse(left.actualizadoEn));
+                sendJson(response, 200, tickets);
+            } catch (error) {
+                console.error('No se pudieron leer las consultas de soporte:', error);
+                sendJson(response, 500, { error: 'No se pudieron leer las consultas de soporte.' });
+            }
+            return;
+        }
+
+        if (session.user.rol !== 'Técnico') {
+            sendJson(response, 403, { error: 'Solo las cuentas técnicas pueden crear consultas de soporte.' });
+            return;
+        }
+        let input;
+        try {
+            input = await readRequestBody(request);
+        } catch (error) {
+            sendJson(response, error.statusCode || 400, {
+                error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+            });
+            return;
+        }
+        const tema = input && typeof input.tema === 'string' ? input.tema.trim() : '';
+        const asunto = input && typeof input.asunto === 'string' ? input.asunto.trim() : '';
+        const mensaje = input && typeof input.mensaje === 'string' ? input.mensaje.trim() : '';
+        if (!supportTopics.includes(tema) || !asunto || asunto.length > 120
+            || !mensaje || mensaje.length > 4000) {
+            sendJson(response, 400, { error: 'Revisa el tipo de consulta, el asunto y el mensaje (máximo 4.000 caracteres).' });
+            return;
+        }
+        try {
+            const ticket = await updateData(data => {
+                if (!Array.isArray(data.ticketsSoporte)) data.ticketsSoporte = [];
+                const fecha = new Date().toISOString();
+                const created = {
+                    id: randomUUID(),
+                    usuarioId: session.user.id,
+                    nombreUsuario: session.user.nombre,
+                    tema,
+                    asunto,
+                    estado: 'Pendiente',
+                    creadoEn: fecha,
+                    actualizadoEn: fecha,
+                    mensajes: [{
+                        id: randomUUID(),
+                        usuarioId: session.user.id,
+                        nombre: session.user.nombre,
+                        rol: 'Técnico',
+                        mensaje,
+                        fecha
+                    }]
+                };
+                data.ticketsSoporte.unshift(created);
+                return created;
+            });
+            sendJson(response, 201, { ticket });
+        } catch (error) {
+            console.error('No se pudo crear la consulta de soporte:', error);
+            sendJson(response, 500, { error: 'No se pudo crear la consulta de soporte.' });
+        }
+        return;
+    }
+
+    const supportReplyMatch = request.method === 'POST'
+        ? pathname.match(/^\/api\/soporte\/([a-f0-9-]+)\/respuestas$/i)
+        : null;
+    if (supportReplyMatch) {
+        const session = await getSession(request);
+        if (!session) {
+            sendJson(response, 401, { error: 'Inicia sesión para responder una consulta.' });
+            return;
+        }
+        let input;
+        try {
+            input = await readRequestBody(request);
+        } catch (error) {
+            sendJson(response, error.statusCode || 400, {
+                error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+            });
+            return;
+        }
+        const mensaje = input && typeof input.mensaje === 'string' ? input.mensaje.trim() : '';
+        if (!mensaje || mensaje.length > 4000) {
+            sendJson(response, 400, { error: 'Escribe una respuesta de hasta 4.000 caracteres.' });
+            return;
+        }
+        try {
+            const ticket = await updateData(data => {
+                const tickets = Array.isArray(data.ticketsSoporte) ? data.ticketsSoporte : [];
+                const found = tickets.find(item => item.id === supportReplyMatch[1]);
+                if (!found) {
+                    const error = new Error('No se encontró la consulta de soporte.');
+                    error.statusCode = 404;
+                    throw error;
+                }
+                const isStaff = ['Administrador', 'Colaborador'].includes(session.user.rol);
+                if (!isStaff && (session.user.rol !== 'Técnico' || found.usuarioId !== session.user.id)) {
+                    const error = new Error('No tienes permiso para responder esta consulta.');
+                    error.statusCode = 403;
+                    throw error;
+                }
+                const fecha = new Date().toISOString();
+                if (!Array.isArray(found.mensajes)) found.mensajes = [];
+                found.mensajes.push({
+                    id: randomUUID(),
+                    usuarioId: session.user.id,
+                    nombre: session.user.nombre,
+                    rol: session.user.rol,
+                    mensaje,
+                    fecha
+                });
+                found.estado = isStaff ? 'Respondida' : 'Pendiente';
+                found.actualizadoEn = fecha;
+                return found;
+            });
+            sendJson(response, 200, { ticket });
+        } catch (error) {
+            if ([403, 404].includes(error.statusCode)) {
+                sendJson(response, error.statusCode, { error: error.message });
+            } else {
+                console.error('No se pudo responder la consulta de soporte:', error);
+                sendJson(response, 500, { error: 'No se pudo responder la consulta de soporte.' });
+            }
+        }
         return;
     }
 
@@ -930,18 +1134,16 @@ async function handleRequest(request, response) {
         const nombre = typeof userInput.nombre === 'string' ? userInput.nombre.trim() : '';
         const email = typeof userInput.email === 'string' ? userInput.email.trim().toLowerCase() : '';
         const password = typeof userInput.password === 'string' ? userInput.password : '';
-        const rol = userInput.rol;
         if (!nombre || nombre.length > 100 || !validEmail(email)
-            || password.length < 6 || password.length > 128
-            || !['Técnico', 'Dueño de taller', 'Aprendiz'].includes(rol)) {
+            || password.length < 6 || password.length > 128) {
             sendJson(response, 400, {
-                error: 'Revisa el nombre, el correo, el rol y la contraseña (6 a 128 caracteres).'
+                error: 'Revisa el nombre, el correo y la contraseña (6 a 128 caracteres).'
             });
             return;
         }
 
         try {
-            const user = await createUser({ nombre, email, password, rol });
+            const user = await createUser({ nombre, email, password, rol: 'Técnico' });
             sendJson(response, 201, { usuario: user });
         } catch (error) {
             if (error.statusCode === 409) {
@@ -1037,7 +1239,8 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'POST' && pathname === '/api/admin/usuarios') {
-        if (!await adminOnly(request, response)) return;
+        const staff = await staffOnly(request, response);
+        if (!staff) return;
         let userInput;
         try {
             userInput = await readRequestBody(request);
@@ -1054,10 +1257,10 @@ async function handleRequest(request, response) {
         const nombre = typeof userInput.nombre === 'string' ? userInput.nombre.trim() : '';
         const email = typeof userInput.email === 'string' ? userInput.email.trim().toLowerCase() : '';
         const password = typeof userInput.password === 'string' ? userInput.password : '';
-        const rol = userInput.rol;
+        const rol = staff.user.rol === 'Colaborador' ? 'Técnico' : userInput.rol;
         if (!nombre || nombre.length > 100 || !validEmail(email)
             || password.length < 6 || password.length > 128
-            || !['Administrador', 'Técnico', 'Dueño de taller', 'Aprendiz'].includes(rol)) {
+            || !accountRoles.includes(rol)) {
             sendJson(response, 400, {
                 error: 'Revisa el nombre, el correo, el tipo de cuenta y la contraseña (6 a 128 caracteres).'
             });
@@ -1123,7 +1326,7 @@ async function handleRequest(request, response) {
                     const rol = input.rol;
                     const password = typeof input.password === 'string' ? input.password : '';
                     if (!nombre || nombre.length > 100 || !validEmail(email)
-                        || !['Administrador', 'Técnico', 'Dueño de taller', 'Aprendiz'].includes(rol)
+                        || !accountRoles.includes(rol)
                         || (password && (password.length < 6 || password.length > 128))) {
                         const error = new Error('Revisa el nombre, el correo, el tipo de cuenta y la contraseña (si la cambias, debe tener de 6 a 128 caracteres).');
                         error.statusCode = 400;
@@ -1241,7 +1444,7 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'GET' && pathname === '/api/admin/publicaciones') {
-        if (!await adminOnly(request, response)) return;
+        if (!await staffOnly(request, response)) return;
         try {
             const data = await readData();
             const publications = Array.isArray(data.publicaciones)
@@ -1401,7 +1604,7 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'POST' && pathname === '/api/admin/archivos-modulo') {
-        if (!await adminOnly(request, response)) return;
+        if (!await staffOnly(request, response)) return;
         if (supabaseEnabled) {
             try {
                 await supabaseRequest('/rest/v1/autopro_publicaciones?select=archivos_por_modulo&limit=0');
@@ -1482,7 +1685,7 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'POST' && pathname === '/api/admin/imagenes') {
-        if (!await adminOnly(request, response)) return;
+        if (!await staffOnly(request, response)) return;
         const contentType = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
         const extensions = {
             'image/png': '.png',
@@ -1528,9 +1731,11 @@ async function handleRequest(request, response) {
         return;
     }
 
-    if ((request.method === 'POST' || request.method === 'PUT')
-        && (pathname === '/api/admin/publicaciones' || /^\/api\/admin\/publicaciones\/[a-f0-9-]+$/.test(pathname))) {
-        if (!await adminOnly(request, response)) return;
+    if ((request.method === 'POST' && pathname === '/api/admin/publicaciones')
+        || (request.method === 'PUT' && /^\/api\/admin\/publicaciones\/[a-f0-9-]+$/.test(pathname))) {
+        if (request.method === 'POST') {
+            if (!await staffOnly(request, response)) return;
+        } else if (!await adminOnly(request, response)) return;
         const publicationId = request.method === 'PUT'
             ? pathname.match(/^\/api\/admin\/publicaciones\/([a-f0-9-]+)$/)?.[1]
             : null;
