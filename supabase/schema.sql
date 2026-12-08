@@ -17,6 +17,7 @@ create table if not exists public.autopro_publicaciones (
     modulo text not null default '' check (char_length(modulo) <= 500),
     conectores text not null default '' check (char_length(conectores) <= 2000),
     imagen_url text,
+    archivos_por_modulo jsonb not null default '[]'::jsonb,
     created_at timestamptz not null default now()
 );
 
@@ -25,7 +26,8 @@ alter table public.autopro_publicaciones
     add column if not exists anio smallint,
     add column if not exists motor text not null default '',
     add column if not exists modulo text not null default '',
-    add column if not exists conectores text not null default '';
+    add column if not exists conectores text not null default '',
+    add column if not exists archivos_por_modulo jsonb not null default '[]'::jsonb;
 
 alter table public.autopro_publicaciones
     drop constraint if exists autopro_publicaciones_anio_check;
@@ -103,7 +105,7 @@ begin
 
     insert into public.autopro_publicaciones (
         id, titulo, contenido, marca, categoria, modelo, anio, motor, modulo,
-        conectores, imagen_url, created_at
+        conectores, imagen_url, archivos_por_modulo, created_at
     )
     select
         (item ->> 'id')::uuid,
@@ -117,6 +119,7 @@ begin
         coalesce(item ->> 'modulo', ''),
         coalesce(item ->> 'conectores', ''),
         nullif(item ->> 'imagen', ''),
+        coalesce(item -> 'archivosPorModulo', '[]'::jsonb),
         coalesce((item ->> 'fechaPublicacion')::timestamptz, now())
     from jsonb_array_elements(coalesce(p_state -> 'publicaciones', '[]'::jsonb)) as publications(item);
 
@@ -145,7 +148,13 @@ values (
     'autopro-media',
     false,
     5242880,
-    array['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+    array[
+        'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+        'application/pdf', 'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ]
 )
 on conflict (id) do update
 set public = false,

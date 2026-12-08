@@ -6,6 +6,7 @@ const publicationForm = document.getElementById('form-publicacion');
 const imageInput = document.getElementById('publicacion-imagen');
 const imagePreview = document.getElementById('imagen-preview');
 const publicationsList = document.getElementById('lista-publicaciones');
+const moduleFileInputs = document.getElementById('module-file-inputs');
 const usersList = document.getElementById('lista-usuarios');
 const resetForm = document.getElementById('form-admin-reset');
 const resetPanel = document.getElementById('admin-reset-panel');
@@ -16,12 +17,182 @@ let resetAvailable = false;
 let editingPublicationId = null;
 let editingPublicationImage = null;
 let currentAdminId = null;
+let editingModuleFiles = [];
+let pendingModuleFiles = new Map();
 let imageUploadLimitBytes = 5 * megabyte;
 let backupImportLimitBytes = 50 * megabyte;
 let backupExportLimitBytes = Infinity;
+const attachmentMimeTypes = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.pdf': 'application/pdf',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+};
 
 function formatMegabytes(bytes) {
     return `${Number((bytes / megabyte).toFixed(1))} MB`;
+}
+
+function normalizeModuleKey(value) {
+    return String(value || '').trim().toLocaleLowerCase('es');
+}
+
+function getPublicationModules() {
+    const values = document.getElementById('publicacion-modulo').value
+        .split(/[\n,;|]/)
+        .map(value => value.trim())
+        .filter(Boolean);
+    const unique = new Map();
+    values.forEach(value => {
+        const key = normalizeModuleKey(value);
+        if (!unique.has(key)) unique.set(key, value);
+    });
+    return [...unique.values()];
+}
+
+function renderModuleFileInputs() {
+    if (!moduleFileInputs) return;
+    moduleFileInputs.replaceChildren();
+    const modules = getPublicationModules().map(name => ({ name, active: true }));
+    editingModuleFiles.forEach(entry => {
+        if (typeof entry.modulo === 'string'
+            && !modules.some(module => normalizeModuleKey(module.name) === normalizeModuleKey(entry.modulo))) {
+            modules.push({ name: entry.modulo, active: false });
+        }
+    });
+    modules.forEach(({ name: moduleName, active }) => {
+        const key = normalizeModuleKey(moduleName);
+        const section = document.createElement('section');
+        section.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3';
+        const heading = document.createElement('h3');
+        heading.className = 'text-sm font-bold text-slate-800 mb-2';
+        heading.textContent = moduleName;
+        const input = document.createElement('input');
+        section.appendChild(heading);
+        if (active) {
+            input.type = 'file';
+            input.multiple = true;
+            input.accept = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.xls,.xlsx';
+            input.className = 'block w-full text-sm text-slate-600 file:mr-4 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-white file:font-semibold';
+            input.setAttribute('aria-label', `Adjuntar varios archivos para el módulo ${moduleName}`);
+            input.addEventListener('change', () => {
+                pendingModuleFiles.set(key, Array.from(input.files || []));
+                renderModuleFileInputs();
+            });
+            section.appendChild(input);
+        } else {
+            const note = document.createElement('p');
+            note.className = 'text-xs text-amber-700 mb-2';
+            note.textContent = 'Este módulo ya no está en la lista, pero conserva archivos adjuntos.';
+            section.appendChild(note);
+        }
+
+        const existingFiles = editingModuleFiles
+            .filter(entry => normalizeModuleKey(entry.modulo) === key)
+            .flatMap(entry => entry.archivos || []);
+        existingFiles.forEach(file => {
+            if (!file || typeof file.nombre !== 'string') return;
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 mt-2 text-xs';
+            const link = document.createElement('a');
+            link.href = file.descarga || file.url || '#';
+            link.className = 'text-sky-800 underline break-all';
+            link.textContent = file.nombre;
+            link.target = '_blank';
+            link.rel = 'noreferrer';
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'shrink-0 text-red-700 underline';
+            remove.textContent = 'Quitar';
+            remove.addEventListener('click', () => {
+                editingModuleFiles = editingModuleFiles
+                    .map(entry => ({
+                        ...entry,
+                        archivos: (entry.archivos || []).filter(existing => existing.url !== file.url)
+                    }))
+                    .filter(entry => entry.archivos.length);
+                renderModuleFileInputs();
+            });
+            row.append(link, remove);
+            section.appendChild(row);
+        });
+
+        const pending = pendingModuleFiles.get(key) || [];
+        if (pending.length) {
+            const names = document.createElement('p');
+            names.className = 'text-xs text-slate-600 mt-2';
+            names.textContent = `Seleccionados: ${pending.map(file => file.name).join(', ')}`;
+            section.appendChild(names);
+        }
+        moduleFileInputs.appendChild(section);
+    });
+}
+
+async function prepareModuleAttachments() {
+    const attachments = new Map();
+    let totalFiles = 0;
+    editingModuleFiles.forEach(entry => {
+        const key = normalizeModuleKey(entry.modulo);
+        if (!attachments.has(key)) {
+            attachments.set(key, { modulo: entry.modulo, archivos: [] });
+        }
+        attachments.get(key).archivos.push(...(entry.archivos || []));
+        totalFiles += (entry.archivos || []).length;
+    });
+
+    const modules = getPublicationModules();
+    const moduleKeys = new Set(attachments.keys());
+    modules.forEach(moduleName => {
+        if ((pendingModuleFiles.get(normalizeModuleKey(moduleName)) || []).length) {
+            moduleKeys.add(normalizeModuleKey(moduleName));
+        }
+    });
+    if (modules.length > 20 || moduleKeys.size > 20) {
+        throw new Error('Una publicación admite como máximo 20 módulos con archivos.');
+    }
+    for (const moduleName of modules) {
+        const key = normalizeModuleKey(moduleName);
+        const files = pendingModuleFiles.get(key) || [];
+        const existingCount = (attachments.get(key)?.archivos || []).length;
+        if (existingCount + files.length > 10) {
+            throw new Error(`El módulo "${moduleName}" admite como máximo 10 archivos.`);
+        }
+        totalFiles += files.length;
+    }
+    if (totalFiles > 50) throw new Error('Una publicación admite como máximo 50 archivos adjuntos.');
+
+    for (const moduleName of modules) {
+        const key = normalizeModuleKey(moduleName);
+        const files = pendingModuleFiles.get(key) || [];
+        for (const file of files) {
+            const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+            const contentType = attachmentMimeTypes[extension];
+            if (!contentType || (file.type && file.type !== contentType)) {
+                throw new Error(`El formato del archivo "${file.name}" no está permitido.`);
+            }
+            if (!file.size || file.size > imageUploadLimitBytes) {
+                throw new Error(`Cada archivo debe pesar como máximo ${formatMegabytes(imageUploadLimitBytes)}.`);
+            }
+            const result = await requestJson('/api/admin/archivos-modulo', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': contentType,
+                    'X-File-Name': encodeURIComponent(file.name)
+                },
+                body: file
+            });
+            if (!attachments.has(key)) attachments.set(key, { modulo: moduleName, archivos: [] });
+            attachments.get(key).archivos.push(result.archivo);
+        }
+    }
+
+    return [...attachments.values()].filter(entry => entry.archivos.length);
 }
 
 function showAlert(message, type = 'error') {
@@ -46,7 +217,7 @@ async function requestJson(url, options = {}) {
     return result;
 }
 
-function createAdminPublicationCard(publication) {
+function createAdminPublicationCard(publication, moduleFilter = '') {
     const card = document.createElement('article');
     card.className = 'bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between';
 
@@ -81,6 +252,21 @@ function createAdminPublicationCard(publication) {
         connectors.textContent = `Conectores: ${publication.conectores}`;
         details.appendChild(connectors);
     }
+    (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
+        .filter(entry => !moduleFilter || normalizeModuleKey(entry.modulo) === normalizeModuleKey(moduleFilter))
+        .forEach(entry => {
+            if (!entry || !Array.isArray(entry.archivos)) return;
+            entry.archivos.forEach(file => {
+                if (!file || typeof file.nombre !== 'string') return;
+                const attachment = document.createElement('a');
+                attachment.href = file.descarga || '#';
+                attachment.target = '_blank';
+                attachment.rel = 'noreferrer';
+                attachment.className = 'text-xs text-sky-800 underline mt-2 mr-3 inline-block';
+                attachment.textContent = `${entry.modulo}: ${file.nombre}`;
+                details.appendChild(attachment);
+            });
+        });
     if (publication.imagenProtegida) {
         const image = document.createElement('a');
         image.href = publication.imagenProtegida;
@@ -125,6 +311,14 @@ function createAdminPublicationCard(publication) {
             String(publication.modulo || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean).join('\n');
         document.getElementById('publicacion-conectores').value = publication.conectores || '';
         document.getElementById('publicacion-categoria').value = publication.categoria || '';
+        editingModuleFiles = Array.isArray(publication.archivosPorModulo)
+            ? publication.archivosPorModulo.map(entry => ({
+            modulo: entry.modulo,
+            archivos: (entry.archivos || []).map(file => ({ ...file }))
+            }))
+            : [];
+        pendingModuleFiles = new Map();
+        renderModuleFileInputs();
         document.getElementById('publicar-btn').textContent = 'Guardar cambios';
         publicationForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -141,13 +335,12 @@ const adminPublicationFolderLevels = [
     { field: 'modelo', label: 'modelo' },
     { field: 'anio', label: 'año' },
     { field: 'motor', label: 'motor' },
-    { field: 'modulo', label: 'módulo' },
-    { field: 'categoria', label: 'categoría' }
+    { field: 'modulo', label: 'módulo' }
 ];
 
-function renderAdminPublicationFolders(publications, container, depth = 0) {
+function renderAdminPublicationFolders(publications, container, depth = 0, moduleFilter = '') {
     let levelIndex = depth;
-    while (levelIndex < adminPublicationFolderLevels.length
+    while (levelIndex > 0 && levelIndex < adminPublicationFolderLevels.length
         && publications.every(publication => {
             const value = publication[adminPublicationFolderLevels[levelIndex].field];
             return value === null || value === undefined || String(value).trim() === '';
@@ -166,7 +359,9 @@ function renderAdminPublicationFolders(publications, container, depth = 0) {
             }
             return new Date(right.fechaPublicacion || 0).getTime() - new Date(left.fechaPublicacion || 0).getTime();
         });
-        sorted.forEach(publication => container.appendChild(createAdminPublicationCard(publication)));
+        sorted.forEach(publication => {
+            container.appendChild(createAdminPublicationCard(publication, moduleFilter));
+        });
         return;
     }
 
@@ -174,12 +369,17 @@ function renderAdminPublicationFolders(publications, container, depth = 0) {
     const folders = new Map();
     publications.forEach(publication => {
         const rawValue = publication[level.field];
-        const label = rawValue === null || rawValue === undefined || String(rawValue).trim() === ''
-            ? `Sin ${level.label}`
-            : String(rawValue).trim();
-        const key = label.toLocaleLowerCase('es');
-        if (!folders.has(key)) folders.set(key, { label, publications: [] });
-        folders.get(key).publications.push(publication);
+        const labels = level.field === 'modulo'
+            ? [...new Set(String(rawValue || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean))]
+            : [rawValue === null || rawValue === undefined || String(rawValue).trim() === ''
+                ? ''
+                : String(rawValue).trim()];
+        (labels.length ? labels : ['']).forEach(value => {
+            const label = value || `Sin ${level.label}`;
+            const key = label.toLocaleLowerCase('es');
+            if (!folders.has(key)) folders.set(key, { label, publications: [] });
+            folders.get(key).publications.push(publication);
+        });
     });
 
     Array.from(folders.values())
@@ -208,7 +408,12 @@ function renderAdminPublicationFolders(publications, container, depth = 0) {
             contents.className = 'px-4 pb-4 space-y-3';
             section.append(heading, contents);
             container.appendChild(section);
-            renderAdminPublicationFolders(folder.publications, contents, levelIndex + 1);
+            renderAdminPublicationFolders(
+                folder.publications,
+                contents,
+                levelIndex + 1,
+                level.field === 'modulo' ? folder.label : moduleFilter
+            );
         });
 }
 
@@ -556,6 +761,8 @@ imageInput.addEventListener('change', () => {
     imagePreview.classList.remove('hidden');
 });
 
+document.getElementById('publicacion-modulo').addEventListener('input', renderModuleFileInputs);
+
 publicationForm.addEventListener('submit', async event => {
     event.preventDefault();
     const submitButton = document.getElementById('publicar-btn');
@@ -578,6 +785,7 @@ publicationForm.addEventListener('submit', async event => {
             imagen = upload.imagen;
         }
 
+        const archivosPorModulo = await prepareModuleAttachments();
         await requestJson(editingPublicationId
             ? `/api/admin/publicaciones/${encodeURIComponent(editingPublicationId)}`
             : '/api/admin/publicaciones', {
@@ -597,12 +805,16 @@ publicationForm.addEventListener('submit', async event => {
                     .join(', '),
                 conectores: document.getElementById('publicacion-conectores').value.trim(),
                 categoria: document.getElementById('publicacion-categoria').value.trim(),
-                imagen: imagen || editingPublicationImage || ''
+                imagen: imagen || editingPublicationImage || '',
+                archivosPorModulo
             })
         });
         publicationForm.reset();
         editingPublicationId = null;
         editingPublicationImage = null;
+        editingModuleFiles = [];
+        pendingModuleFiles = new Map();
+        renderModuleFileInputs();
         document.getElementById('publicar-btn').textContent = 'Publicar en biblioteca';
         imagePreview.classList.add('hidden');
         imagePreview.removeAttribute('src');
@@ -682,7 +894,7 @@ document.getElementById('form-importar').addEventListener('submit', async event 
 
         form.reset();
         await initializeAdmin();
-        showAlert(`Respaldo restaurado: ${result.publicaciones} publicaciones y ${result.imagenes} imágenes. Inicia sesión nuevamente.`, 'success');
+        showAlert(`Respaldo restaurado: ${result.publicaciones} publicaciones y ${result.archivos} archivos. Inicia sesión nuevamente.`, 'success');
     } catch (error) {
         showAlert(error.message);
     } finally {

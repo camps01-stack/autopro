@@ -1,6 +1,6 @@
 # Autopro
 
-Sitio de asistencia técnica automotriz con panel de administración, publicaciones e imágenes.
+Sitio de asistencia técnica automotriz con panel de administración, publicaciones y archivos técnicos.
 
 ## Requisitos
 
@@ -22,7 +22,7 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 1. Inicia el servidor desde PowerShell con `npm.cmd start` y abre `http://localhost:3000/acceso.html`.
 2. Si aún no tienes cuenta, usa **Crear cuenta básica**. Ingresa nombre, correo, una contraseña de 6 a 128 caracteres y elige tu perfil: **Técnico**, **Dueño de taller** o **Aprendiz**. El registro público no permite crear administradores.
 3. Después de crear la cuenta, escribe la contraseña y selecciona **Entrar a la biblioteca**. Si el administrador ya creó tu cuenta, omite el registro e inicia sesión con el correo y la contraseña que te proporcionó.
-4. Una vez dentro, podrás consultar y buscar las publicaciones y diagramas. Las cuentas básicas no pueden crear, editar ni eliminar publicaciones; esas acciones requieren una cuenta administradora.
+4. Una vez dentro, podrás consultar publicaciones y sus diagramas o archivos adjuntos. Las cuentas básicas no pueden crear, editar ni eliminar publicaciones; esas acciones requieren una cuenta administradora.
 5. Selecciona **Cerrar sesión** al terminar. Si olvidaste la contraseña, solicita ayuda al administrador; el portal no ofrece recuperación automática para cuentas básicas.
 
 ## Panel de administración
@@ -33,15 +33,15 @@ Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administr
 
 Configura `AUTOPRO_ADMIN_RESET_TOKEN` con un valor aleatorio de al menos 32 caracteres y `AUTOPRO_ADMIN_RESET_TOKEN_EXPIRES_AT` con una fecha ISO 8601 futura. Reinicia el servidor y utiliza el token en el formulario de restablecimiento de `admin.html` antes de su vencimiento. Al caducar, el servidor lo rechaza; elimina ambos valores después del restablecimiento.
 
-Las publicaciones y sus referencias se guardan en `data.json`; las imágenes se guardan en `uploads/`. Se aceptan PNG, JPG, WEBP y GIF de hasta 5 MB.
+Las publicaciones y sus referencias se guardan en `data.json`; los medios se guardan en `uploads/`. Se aceptan imágenes, PDF y documentos Word/Excel (DOC, DOCX, XLS, XLSX) de hasta 5 MB en local. Cada módulo admite hasta 10 adjuntos y cada publicación hasta 50.
 
-El portal de usuarios está separado de la página principal: abre `http://localhost:3000/acceso.html` para crear una cuenta básica o iniciar sesión. Tras autenticarse, los usuarios pueden consultar la biblioteca en modo de solo lectura, organizada en carpetas virtuales por marca, modelo, año, motor, módulo y categoría. Las marcas se ordenan por cantidad global de aperturas de sus carpetas; los empates se resuelven alfabéticamente. Solo se guarda la marca y su contador, sin registrar la identidad de quien la abre. Cada publicación muestra explícitamente los valores guardados para marca, modelo, año, motor, módulo y categoría. La búsqueda abarca los datos y el contenido de todas las publicaciones. Estas carpetas son una vista: no mueven archivos ni requieren cambios en la base de datos. Chevrolet, Honda, Toyota y Ford/Explorer muestran los logos entregados en `brand-logos/`; otras marcas conservan insignias visuales. Solo el administrador puede crear, editar o eliminar publicaciones. Los artículos no se envían a la página principal ni a su API pública.
+El portal de usuarios está separado de la página principal: abre `http://localhost:3000/acceso.html` para crear una cuenta básica o iniciar sesión. Tras autenticarse, los usuarios pueden consultar la biblioteca en modo de solo lectura, organizada en carpetas virtuales por marca, modelo, año, motor y módulo. Si una publicación incluye varios módulos, aparecerá en cada carpeta correspondiente; sus archivos se muestran junto al módulo al que pertenecen. Las marcas se ordenan por cantidad global de aperturas de sus carpetas; los empates se resuelven alfabéticamente. Solo se guarda la marca y su contador, sin registrar la identidad de quien la abre. Cada publicación muestra los valores guardados y permite descargar sus archivos adjuntos al módulo. La búsqueda abarca los datos y el contenido de todas las publicaciones. Estas carpetas son una vista: no mueven archivos ni requieren cambios en la base de datos. Chevrolet, Honda, Toyota y Ford/Explorer muestran los logos entregados en `brand-logos/`; otras marcas conservan insignias visuales. Solo el administrador puede crear, editar o eliminar publicaciones. Los artículos no se envían a la página principal ni a su API pública.
 
 ## Importar y exportar respaldos
 
 El panel ofrece estas opciones:
 
-- **Exportar respaldo ZIP:** descarga `data.json` y las imágenes vinculadas a las publicaciones. Incluye cuentas con hashes de contraseña y registros de clientes; no incluye contraseñas en texto plano.
+- **Exportar respaldo ZIP:** descarga `data.json` y los medios vinculados a las publicaciones. Incluye cuentas con hashes de contraseña y registros de clientes; no incluye contraseñas en texto plano.
 - **Importar respaldo ZIP:** restaura todos esos datos. La importación reemplaza la base actual y exige que el respaldo conserve la cuenta administradora con la que se inició sesión. El límite es 50 MB en local y 4 MB en Vercel.
 
 Conserva el ZIP en un lugar privado: puede contener datos personales de clientes y hashes de credenciales.
@@ -50,22 +50,22 @@ Conserva el ZIP en un lugar privado: puede contener datos personales de clientes
 
 - `data.json`: almacenamiento local de cuentas, registros y publicaciones. No debe subirse a GitHub.
 - `data.seed.json`: datos iniciales públicos usados cuando se crea un almacén vacío.
-- `uploads/`: archivos de imagen cargados. No debe subirse a GitHub.
+- `uploads/`: imágenes y documentos cargados. No debe subirse a GitHub.
 - `supabase/schema.sql`: esquema SQL, permisos y bucket de archivos para Supabase.
 - `AUTOPRO_DATA_DIR`: carpeta persistente para `data.json` y `uploads/`; por defecto se usa la carpeta del proyecto.
 - `HOST` y `PORT`: dirección y puerto del servidor. Por defecto, `HOST` es `127.0.0.1` y `PORT` es `3000`.
 
 ## Conectar con Supabase
 
-Las publicaciones se pueden clasificar por marca, modelo, año, motor, módulo y categoría, e incluir conectores, procedimiento y diagrama. La aplicación puede trabajar en modo local o usar Supabase para guardar sus datos y medios. El servidor guarda perfiles (con roles) en `autopro_usuarios`, publicaciones en `autopro_publicaciones` y otros datos del sitio en `autopro_app_state`; los diagramas PNG, JPG, WEBP o GIF se guardan en el bucket privado `autopro-media` (máximo 5 MB en local y 4 MB en Vercel). En Vercel se entregan mediante enlaces firmados temporales tras verificar la sesión.
+Las publicaciones se pueden clasificar por marca, modelo, año, motor y módulo, e incluir conectores, procedimiento, diagrama y varios archivos por módulo. La aplicación puede trabajar en modo local o usar Supabase para guardar sus datos y medios. El servidor guarda perfiles (con roles) en `autopro_usuarios`, publicaciones en `autopro_publicaciones` y otros datos del sitio en `autopro_app_state`; imágenes, PDF y documentos Word/Excel se guardan en el bucket privado `autopro-media` (máximo 5 MB en local y 4 MB por archivo en Vercel). En Vercel se entregan mediante enlaces firmados temporales tras verificar la sesión.
 
 1. Crea un proyecto en [Supabase](https://supabase.com/) y guarda la contraseña de la base de datos en un lugar seguro.
-2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega los campos técnicos de las publicaciones, incorpora el estado activo/suspendido de las cuentas, actualiza la función de guardado y deja privado el bucket de diagramas. El acceso a los datos y medios se gestiona desde el backend.
+2. En el proyecto, abre **SQL Editor > New query**. Copia y ejecuta el contenido completo de `supabase/schema.sql`. También debes volver a ejecutar este archivo si ya tenías el esquema: agrega los campos técnicos y adjuntos por módulo de las publicaciones, incorpora el estado activo/suspendido de las cuentas, actualiza la función de guardado y permite los formatos de medios en el bucket privado. El acceso a los datos y medios se gestiona desde el backend.
 3. En **Project Settings > API Keys > Secret keys**, crea o copia la **Secret key** (empieza con `sb_secret_`) y copia también el **Project URL**. La clave tiene privilegios elevados: no la coloques en `admin.js`, `app.js`, HTML, ni en una variable `VITE_*` o `NEXT_PUBLIC_*`. La antigua `service_role` también se admite si tu proyecto solo muestra esa.
 4. Copia `.env.example` como `.env` en la raíz y reemplaza los valores de `SUPABASE_URL` y `SUPABASE_SECRET_KEY`. `.env` está excluido de Git. No compartas ni publiques esta clave.
 5. Ejecuta `npm.cmd install` si aún no instalaste las dependencias, luego `npm.cmd start` y abre `http://localhost:3000`. En el primer inicio con Supabase vacío, el servidor copia el contenido de `data.json` si existe; de lo contrario, usa `data.seed.json`.
 6. Visita `http://localhost:3000/admin.html`, crea la cuenta administradora inicial e inicia sesión. Desde el panel puedes crear más administradores y cuentas básicas; el registro público de `/acceso.html` solo permite cuentas básicas (Técnico, Dueño de taller o Aprendiz).
-7. En el panel, crea publicaciones con título, marca, modelo, año, motor, módulo, categoría, conectores, procedimiento y un diagrama opcional. Usa **Editar** para actualizar una publicación. El bucket de diagramas es privado y el backend autoriza los enlaces de imagen según la sesión. Los usuarios autenticados reciben los datos y las imágenes para verlos; ningún sistema web puede impedir por completo que alguien los copie, fotografíe o guarde desde su navegador.
+7. En el panel, crea publicaciones con título, marca, modelo, año, motor, módulos, conectores, procedimiento y un diagrama opcional. Puedes adjuntar hasta 10 archivos a cada módulo (50 por publicación). Usa **Editar** para actualizar una publicación o quitar archivos adjuntos. El bucket de medios es privado y el backend autoriza los enlaces según la sesión. Los usuarios autenticados pueden abrir o descargar los archivos; ningún sistema web puede impedir por completo que alguien los copie, fotografíe o guarde desde su navegador.
 8. Para Vercel, configura `SUPABASE_URL` y `SUPABASE_SECRET_KEY` como variables de entorno privadas. Solo si todavía no existe una cuenta administradora, configura temporalmente `AUTOPRO_ADMIN_SETUP_TOKEN` para crearla de forma segura.
 
 La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles, roles y hashes de contraseña se almacenan en `autopro_usuarios`, y las sesiones persistentes de Vercel en `autopro_sesiones`. Supabase Auth no está activado en esta integración. Vercel requiere Supabase para que los datos, sesiones y medios sobrevivan entre ejecuciones. La Secret key solo se utiliza en el servidor. En un Supabase completamente vacío, la primera visita a la API carga `data.seed.json`; si encuentra usuarios o publicaciones sin un estado inicial, no reemplaza esos datos. En Vercel, imágenes y respaldos de importación tienen un límite de 4 MB por los límites de solicitudes de Functions; la exportación ZIP también está limitada a 4 MB.
@@ -74,14 +74,14 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 
 ### 1. Preparar GitHub
 
-1. El remoto `origin` apunta a `https://github.com/camps01-stack/autopro.git`; la rama `master` ya está publicada.
-2. Para publicar cambios futuros, revisa `git status --short`, agrega solo los archivos revisados, crea un commit y ejecuta `git push origin master`.
+1. El remoto `origin` apunta a `https://github.com/camps01-stack/autopro.git`; la rama `main` está conectada al despliegue de producción.
+2. Para publicar cambios futuros, revisa `git status --short`, agrega solo los archivos revisados, crea un commit y ejecuta `git push origin main`.
 3. No subas `.env`, `data.json`, `uploads/`, respaldos ZIP ni `node_modules/`; `.gitignore` los excluye. `.env.example` debe conservar valores de muestra, nunca credenciales reales.
 
 ### 2. Preparar Supabase
 
 1. Abre tu proyecto Supabase y entra en **SQL Editor > New query**.
-2. Copia el contenido actualizado de `supabase/schema.sql` y ejecútalo. Además de las tablas existentes, crea la tabla `autopro_sesiones` que Vercel necesita.
+2. Copia el contenido actualizado de `supabase/schema.sql` y ejecútalo. Además de las tablas existentes, crea la tabla `autopro_sesiones` que Vercel necesita, agrega los adjuntos por módulo y permite sus tipos de archivo en Storage.
 3. En **Project Settings > API Keys**, copia el **Project URL** y una **Secret key** (`sb_secret_...`). Si tu proyecto solo ofrece la clave antigua, también se acepta `service_role`.
 4. No pegues la Secret key en archivos frontend, GitHub, chats ni en variables con prefijo `VITE_` o `NEXT_PUBLIC_`.
 
@@ -105,7 +105,7 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 ### 5. Cambios y límites
 
 - Cada cambio que subas a la rama conectada de GitHub dispara un nuevo despliegue en Vercel.
-- En Vercel, cada imagen y cada archivo ZIP importado debe pesar como máximo 4 MB. El panel muestra el límite efectivo del hosting.
+- En Vercel, cada medio adjunto y cada archivo ZIP importado debe pesar como máximo 4 MB. El panel muestra el límite efectivo del hosting.
 - La exportación de respaldo se limita a 4 MB en Vercel. Si el ZIP es mayor, usa las herramientas de exportación de Supabase para respaldar la base de datos y Storage.
 - Mantén privados los respaldos locales: contienen datos de usuarios y hashes de contraseña.
 

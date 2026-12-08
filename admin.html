@@ -132,9 +132,11 @@
                             <label for="publicacion-motor" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Motor</label>
                             <input id="publicacion-motor" type="text" required maxlength="100" placeholder="Ej. 2.0L, código de motor" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none">
                         </div>
-                        <div>
+                        <div class="sm:col-span-2">
                             <label for="publicacion-modulo" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Módulos</label>
                             <textarea id="publicacion-modulo" required maxlength="500" rows="3" placeholder="Escribe un módulo por línea&#10;Ej. ECM&#10;ABS&#10;BCM" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-slate-900 focus:outline-none"></textarea>
+                            <p class="text-xs text-slate-500 mt-1">Puedes adjuntar varios PDF, imágenes o documentos Word/Excel por cada módulo. Máximo 4 MB por archivo en Vercel.</p>
+                            <div id="module-file-inputs" class="grid gap-3 mt-3"></div>
                         </div>
                         <div>
                             <label for="publicacion-categoria" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Categoría</label>
@@ -162,7 +164,10 @@
 
             <section>
                 <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
-                    <h2 class="text-xl font-bold">Publicaciones actuales</h2>
+                    <div>
+                        <h2 class="text-xl font-bold">Publicaciones actuales</h2>
+                        <p class="text-xs text-slate-500 mt-1">Agrupadas por marca, modelo, año, motor y módulo.</p>
+                    </div>
                     <div class="grid grid-cols-[1fr_auto] gap-2 w-full sm:w-auto">
                         <input id="admin-publication-search" type="search" placeholder="Buscar publicación" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">
                         <select id="admin-publication-sort" class="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm">

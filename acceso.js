@@ -12,7 +12,6 @@ const libraryModel = document.getElementById('library-model');
 const libraryYear = document.getElementById('library-year');
 const libraryEngine = document.getElementById('library-engine');
 const libraryModule = document.getElementById('library-module');
-const libraryCategory = document.getElementById('library-category');
 const librarySort = document.getElementById('library-sort');
 const libraryCount = document.getElementById('library-count');
 const libraryPublications = document.getElementById('library-publications');
@@ -99,7 +98,6 @@ function uniqueModuleValues(publications = allPublications) {
 
 function populateLibraryFilters() {
     populateDependentFilters();
-    populateSelect(libraryCategory, uniquePublicationValues('categoria'));
 }
 
 function publicationsMatchingBefore(field) {
@@ -187,7 +185,7 @@ async function recordBrandOpen(brand) {
     }
 }
 
-function createPublicationCard(publication) {
+function createPublicationCard(publication, moduleFilter = '') {
     const card = document.createElement('article');
     card.className = 'bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden select-none';
     card.addEventListener('contextmenu', event => {
@@ -232,6 +230,35 @@ function createPublicationCard(publication) {
         body.appendChild(connectors);
     }
 
+    (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
+        .filter(entry => !moduleFilter || normalizeSearchText(entry.modulo) === normalizeSearchText(moduleFilter))
+        .forEach(entry => {
+            if (!entry || typeof entry.modulo !== 'string' || !Array.isArray(entry.archivos)) return;
+            const section = document.createElement('div');
+            section.className = 'mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3';
+            const label = document.createElement('h3');
+            label.className = 'text-xs font-bold uppercase tracking-wider text-slate-600 mb-2';
+            label.textContent = `Archivos · ${entry.modulo}`;
+            const links = document.createElement('ul');
+            links.className = 'space-y-1';
+            entry.archivos.forEach(file => {
+                if (!file || typeof file.url !== 'string'
+                    || !/^\/api\/medios\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx)$/.test(file.url)) return;
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                link.href = file.url;
+                link.className = 'text-sm font-semibold text-sky-800 underline break-all';
+                link.textContent = file.nombre || 'Descargar archivo';
+                link.setAttribute('download', '');
+                item.appendChild(link);
+                links.appendChild(item);
+            });
+            if (links.childElementCount) {
+                section.append(label, links);
+                body.appendChild(section);
+            }
+        });
+
     const title = document.createElement('h2');
     title.className = 'text-xl font-bold text-slate-900 mb-2';
     title.textContent = publication.titulo;
@@ -260,8 +287,7 @@ const folderLevels = [
     { field: 'modelo', label: 'modelo' },
     { field: 'anio', label: 'año' },
     { field: 'motor', label: 'motor' },
-    { field: 'modulo', label: 'módulo' },
-    { field: 'categoria', label: 'categoría' }
+    { field: 'modulo', label: 'módulo' }
 ];
 
 const brandStyles = [
@@ -343,7 +369,7 @@ function createBrandBadge(label, useFallback = false) {
     return badge;
 }
 
-function renderFolders(publications, container, depth = 0) {
+function renderFolders(publications, container, depth = 0, moduleFilter = '') {
     let levelIndex = depth;
     while (levelIndex > 0 && levelIndex < folderLevels.length
         && publications.every(publication => {
@@ -367,7 +393,7 @@ function renderFolders(publications, container, depth = 0) {
             return 0;
         });
         sortedPublications.forEach(publication => {
-            container.appendChild(createPublicationCard(publication));
+            container.appendChild(createPublicationCard(publication, moduleFilter));
         });
         return;
     }
@@ -377,12 +403,17 @@ function renderFolders(publications, container, depth = 0) {
 
     publications.forEach(publication => {
         const rawValue = publication[level.field];
-        const label = rawValue === null || rawValue === undefined || String(rawValue).trim() === ''
-            ? `Sin ${level.label}`
-            : String(rawValue).trim();
-        const key = label.toLocaleLowerCase('es');
-        if (!folders.has(key)) folders.set(key, { label, publications: [] });
-        folders.get(key).publications.push(publication);
+        const labels = level.field === 'modulo'
+            ? [...new Set(String(rawValue || '').split(/[,;|]/).map(value => value.trim()).filter(Boolean))]
+            : [rawValue === null || rawValue === undefined || String(rawValue).trim() === ''
+                ? ''
+                : String(rawValue).trim()];
+        (labels.length ? labels : ['']).forEach(value => {
+            const label = value || `Sin ${level.label}`;
+            const key = label.toLocaleLowerCase('es');
+            if (!folders.has(key)) folders.set(key, { label, publications: [] });
+            folders.get(key).publications.push(publication);
+        });
     });
 
     const sortedFolders = Array.from(folders.values()).sort((left, right) => (
@@ -400,7 +431,6 @@ function renderFolders(publications, container, depth = 0) {
             || libraryYear.value
             || libraryEngine.value
             || libraryModule.value
-            || libraryCategory.value
         );
         if (hasActiveSearch && levelIndex <= 1) section.open = true;
         if (levelIndex === 0) {
@@ -431,7 +461,12 @@ function renderFolders(publications, container, depth = 0) {
         section.append(heading, contents);
         container.appendChild(section);
 
-        renderFolders(folder.publications, contents, levelIndex + 1);
+        renderFolders(
+            folder.publications,
+            contents,
+            levelIndex + 1,
+            level.field === 'modulo' ? folder.label : moduleFilter
+        );
     });
 }
 
@@ -442,7 +477,6 @@ function filterPublications() {
     const selectedYear = libraryYear.value;
     const selectedEngine = normalizeSearchText(libraryEngine.value);
     const selectedModule = normalizeSearchText(libraryModule.value);
-    const selectedCategory = normalizeSearchText(libraryCategory.value);
 
     const filtered = allPublications.filter(publication => {
         const searchableText = normalizeSearchText([
@@ -470,10 +504,8 @@ function filterPublications() {
                 .split(/[,;|]/)
                 .map(normalizeSearchText)
                 .includes(selectedModule);
-        const matchesCategory = !selectedCategory
-            || normalizeSearchText(publication.categoria) === selectedCategory;
         return matchesText && matchesBrand && matchesModel && matchesYear
-            && matchesEngine && matchesModule && matchesCategory;
+            && matchesEngine && matchesModule;
     });
 
     const brands = new Set(filtered.map(publication => {
@@ -576,7 +608,7 @@ libraryEngine.addEventListener('change', () => {
     populateDependentFilters();
     filterPublications();
 });
-[libraryModule, libraryCategory, librarySort].forEach(control => {
+[libraryModule, librarySort].forEach(control => {
     control.addEventListener('change', filterPublications);
 });
 libraryClear.addEventListener('click', () => {
@@ -586,7 +618,6 @@ libraryClear.addEventListener('click', () => {
     libraryYear.value = '';
     libraryEngine.value = '';
     libraryModule.value = '';
-    libraryCategory.value = '';
     librarySort.value = 'relevance';
     populateDependentFilters();
     filterPublications();

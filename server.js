@@ -68,7 +68,9 @@ async function supabaseRequest(endpoint, options = {}) {
     });
     if (!response.ok) {
         const detail = await response.text();
-        throw new Error(`Supabase respondió ${response.status}: ${detail}`);
+        const error = new Error(`Supabase respondió ${response.status}: ${detail}`);
+        error.statusCode = response.status;
+        throw error;
     }
     return response.status === 204 ? null : response.json();
 }
@@ -86,9 +88,41 @@ function isAllowedImageUrl(imageUrl) {
     }
 }
 
+const mediaTypesByExtension = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.pdf': 'application/pdf',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+};
+
+function isAllowedMediaUrl(mediaUrl) {
+    if (typeof mediaUrl !== 'string') return false;
+    const filePattern = '[a-f0-9-]+\\.(?:png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx)';
+    if (new RegExp(`^/uploads/${filePattern}$`).test(mediaUrl)) return true;
+    if (!supabaseEnabled) return false;
+    try {
+        const url = new URL(mediaUrl);
+        return url.origin === supabaseUrl
+            && new RegExp(`^/storage/v1/object/public/autopro-media/${filePattern}$`).test(url.pathname);
+    } catch {
+        return false;
+    }
+}
+
 function imageFileName(imageUrl) {
     if (typeof imageUrl !== 'string') throw new Error('La referencia de imagen no es válida.');
     return imageUrl.slice(imageUrl.lastIndexOf('/') + 1);
+}
+
+function mediaFileName(mediaUrl) {
+    if (typeof mediaUrl !== 'string') throw new Error('La referencia del archivo no es válida.');
+    return mediaUrl.slice(mediaUrl.lastIndexOf('/') + 1);
 }
 
 function protectedImageUrl(imageUrl) {
@@ -97,7 +131,33 @@ function protectedImageUrl(imageUrl) {
         : null;
 }
 
-async function downloadSupabaseImage(fileName) {
+function protectedMediaUrl(mediaUrl) {
+    return isAllowedMediaUrl(mediaUrl)
+        ? `/api/medios/${mediaFileName(mediaUrl)}`
+        : null;
+}
+
+function mapModuleAttachments(attachments, includeOriginalUrl = false) {
+    if (!Array.isArray(attachments)) return [];
+    return attachments.flatMap(entry => {
+        if (!entry || typeof entry.modulo !== 'string' || !Array.isArray(entry.archivos)) return [];
+        const files = entry.archivos.flatMap(file => {
+            if (!file || !isAllowedMediaUrl(file.url)) return [];
+            const extension = path.extname(mediaFileName(file.url)).toLowerCase();
+            const mapped = {
+                nombre: typeof file.nombre === 'string' ? file.nombre : mediaFileName(file.url),
+                tipo: mediaTypesByExtension[extension],
+                descarga: protectedMediaUrl(file.url)
+            };
+            if (includeOriginalUrl) mapped.url = file.url;
+            else mapped.url = mapped.descarga;
+            return [mapped];
+        });
+        return files.length ? [{ modulo: entry.modulo, archivos: files }] : [];
+    });
+}
+
+async function downloadSupabaseMedia(fileName) {
     const response = await fetch(`${supabaseUrl}/storage/v1/object/autopro-media/${encodeURIComponent(fileName)}`, {
         headers: {
             apikey: supabaseServiceKey,
@@ -105,20 +165,20 @@ async function downloadSupabaseImage(fileName) {
         }
     });
     if (!response.ok) {
-        const error = new Error('No se pudo leer el diagrama almacenado.');
+        const error = new Error('No se pudo leer el archivo almacenado.');
         error.statusCode = response.status === 404 ? 404 : 502;
         throw error;
     }
     const image = Buffer.from(await response.arrayBuffer());
     if (image.length > 5 * 1024 * 1024) {
-        const error = new Error('El diagrama almacenado excede el tamaño permitido.');
+        const error = new Error('El archivo almacenado excede el tamaño permitido.');
         error.statusCode = 413;
         throw error;
     }
     return image;
 }
 
-async function createSupabaseSignedImageUrl(fileName) {
+async function createSupabaseSignedImageUrl(fileName, downloadName = '') {
     const response = await fetch(
         `${supabaseUrl}/storage/v1/object/sign/autopro-media/${encodeURIComponent(fileName)}`,
         {
@@ -128,15 +188,18 @@ async function createSupabaseSignedImageUrl(fileName) {
                 Authorization: `Bearer ${supabaseServiceKey}`,
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ expiresIn: 60 })
+            body: JSON.stringify({
+                expiresIn: 60,
+                ...(downloadName ? { download: downloadName } : {})
+            })
         }
     );
     if (!response.ok) {
-        throw new Error('No se pudo generar el enlace temporal del diagrama.');
+        throw new Error('No se pudo generar el enlace temporal del archivo.');
     }
     const result = await response.json();
     if (typeof result.signedURL !== 'string') {
-        throw new Error('Supabase devolvió un enlace de diagrama inválido.');
+        throw new Error('Supabase devolvió un enlace temporal inválido.');
     }
     const signedPath = result.signedURL.startsWith('/storage/v1/')
         ? result.signedURL
@@ -145,7 +208,7 @@ async function createSupabaseSignedImageUrl(fileName) {
             : result.signedURL;
     const signedUrl = new URL(signedPath, supabaseUrl);
     if (signedUrl.origin !== new URL(supabaseUrl).origin) {
-        throw new Error('Supabase devolvió un origen de diagrama inválido.');
+        throw new Error('Supabase devolvió un origen temporal inválido.');
     }
     return signedUrl.toString();
 }
@@ -176,7 +239,7 @@ async function readRequestBody(request) {
 
     for await (const chunk of request) {
         size += chunk.length;
-        if (size > 10_000) {
+        if (size > 100_000) {
             const error = new Error('El cuerpo excede el tamaño permitido.');
             error.statusCode = 413;
             throw error;
@@ -260,6 +323,7 @@ async function readDataFromSupabase() {
             modulo: item.modulo || '',
             conectores: item.conectores || '',
             imagen: item.imagen_url,
+            archivosPorModulo: item.archivos_por_modulo || [],
             fechaPublicacion: item.created_at
         }))
     };
@@ -494,9 +558,60 @@ function imageTypeFromExtension(extension) {
     return {
         '.png': 'image/png',
         '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
         '.webp': 'image/webp',
         '.gif': 'image/gif'
     }[extension];
+}
+
+function validMediaSignature(extension, file) {
+    const imageType = imageTypeFromExtension(extension);
+    if (imageType) return validImageSignature(imageType, file);
+    if (extension === '.pdf') return file.subarray(0, 5).toString('ascii') === '%PDF-';
+    if (extension === '.doc' || extension === '.xls') {
+        return file.length >= 8
+            && file.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+    }
+    if (extension === '.docx' || extension === '.xlsx') {
+        return file.length >= 4
+            && file.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    }
+    return false;
+}
+
+function validateModuleAttachments(input) {
+    if (!Array.isArray(input) || input.length > 20) {
+        throw new Error('La lista de archivos por módulo no es válida.');
+    }
+    const seenUrls = new Set();
+    let totalFiles = 0;
+    return input.map(entry => {
+        if (!entry || typeof entry.modulo !== 'string'
+            || !entry.modulo.trim() || entry.modulo.length > 100
+            || !Array.isArray(entry.archivos) || entry.archivos.length > 10) {
+            throw new Error('Cada archivo debe estar asociado a uno de los módulos y no superar 10 archivos por módulo.');
+        }
+        const files = entry.archivos.map(file => {
+            if (!file || !isAllowedMediaUrl(file.url)
+                || typeof file.nombre !== 'string' || file.nombre.length < 1 || file.nombre.length > 120) {
+                throw new Error('La referencia de uno de los archivos no es válida.');
+            }
+            const extension = path.extname(mediaFileName(file.url)).toLowerCase();
+            if (!mediaTypesByExtension[extension]) {
+                throw new Error('El formato de uno de los archivos no está permitido.');
+            }
+            if (seenUrls.has(file.url)) throw new Error('No se puede adjuntar el mismo archivo más de una vez.');
+            seenUrls.add(file.url);
+            totalFiles += 1;
+            if (totalFiles > 50) throw new Error('Una publicación admite como máximo 50 archivos adjuntos.');
+            return {
+                url: file.url,
+                nombre: path.basename(file.nombre),
+                tipo: mediaTypesByExtension[extension]
+            };
+        });
+        return { modulo: entry.modulo.trim(), archivos: files };
+    }).filter(entry => entry.archivos.length);
 }
 
 function validateBackupData(data, archiveEntries) {
@@ -526,15 +641,15 @@ function validateBackupData(data, archiveEntries) {
         throw new Error('El respaldo debe conservar al menos una cuenta administradora.');
     }
 
-    const imageEntries = new Map();
+    const mediaEntries = new Map();
     for (const entry of archiveEntries) {
         if (entry.entryName === 'data.json') continue;
-        const match = entry.entryName.match(/^uploads\/([a-f0-9-]+\.(png|jpg|webp|gif))$/);
+        const match = entry.entryName.match(/^uploads\/([a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx))$/);
         if (!match || entry.isDirectory || entry.header.size > 5 * 1024 * 1024) {
             throw new Error('El ZIP contiene archivos no permitidos.');
         }
-        if (imageEntries.has(entry.entryName)) throw new Error('El ZIP contiene imágenes duplicadas.');
-        imageEntries.set(entry.entryName, entry);
+        if (mediaEntries.has(entry.entryName)) throw new Error('El ZIP contiene archivos duplicados.');
+        mediaEntries.set(entry.entryName, entry);
     }
 
     for (const publication of data.publicaciones) {
@@ -544,43 +659,56 @@ function validateBackupData(data, archiveEntries) {
         }
         if (publication.imagen) {
             if (!isAllowedImageUrl(publication.imagen)
-                || !imageEntries.has(`uploads/${imageFileName(publication.imagen)}`)) {
+                || !mediaEntries.has(`uploads/${imageFileName(publication.imagen)}`)) {
                 throw new Error('Falta una imagen de una publicación en el ZIP.');
+            }
+        }
+        for (const entry of Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : []) {
+            if (!entry || !Array.isArray(entry.archivos)) {
+                throw new Error('El respaldo contiene archivos de módulo inválidos.');
+            }
+            for (const file of entry.archivos) {
+                if (!file || !isAllowedMediaUrl(file.url)
+                    || !mediaEntries.has(`uploads/${mediaFileName(file.url)}`)) {
+                    throw new Error('Falta un archivo adjunto de una publicación en el ZIP.');
+                }
             }
         }
     }
 
-    return imageEntries;
+    return mediaEntries;
 }
 
 async function createBackupArchive(data) {
     const archive = new AdmZip();
     archive.addFile('data.json', Buffer.from(`${JSON.stringify(data, null, 2)}\n`, 'utf8'));
-    const imagePaths = new Set(
-        data.publicaciones
-            .map(publication => publication.imagen)
-            .filter(Boolean)
-    );
+    const mediaPaths = new Set();
+    data.publicaciones.forEach(publication => {
+        if (publication.imagen) mediaPaths.add(publication.imagen);
+        (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
+            .forEach(entry => (Array.isArray(entry.archivos) ? entry.archivos : [])
+                .forEach(file => mediaPaths.add(file.url)));
+    });
 
-    for (const imagePath of imagePaths) {
-        if (!isAllowedImageUrl(imagePath)) {
-            throw new Error('Una publicación contiene una referencia de imagen inválida.');
+    for (const mediaPath of mediaPaths) {
+        if (!isAllowedMediaUrl(mediaPath)) {
+            throw new Error('Una publicación contiene una referencia de archivo inválida.');
         }
-        const fileName = imageFileName(imagePath);
-        let image;
-        if (imagePath.startsWith('/uploads/') && !supabaseEnabled) {
-            image = await fs.readFile(path.join(uploadDirectory, fileName));
+        const fileName = mediaFileName(mediaPath);
+        let file;
+        if (mediaPath.startsWith('/uploads/') && !supabaseEnabled) {
+            file = await fs.readFile(path.join(uploadDirectory, fileName));
         } else if (supabaseEnabled) {
-            image = await downloadSupabaseImage(fileName);
+            file = await downloadSupabaseMedia(fileName);
         } else {
-            const response = await fetch(imagePath);
-            if (!response.ok) throw new Error(`No se pudo descargar la imagen ${fileName} para el respaldo.`);
-            image = Buffer.from(await response.arrayBuffer());
+            const response = await fetch(mediaPath);
+            if (!response.ok) throw new Error(`No se pudo descargar el archivo ${fileName} para el respaldo.`);
+            file = Buffer.from(await response.arrayBuffer());
         }
-        if (!validImageSignature(imageTypeFromExtension(path.extname(fileName)), image)) {
-            throw new Error(`La imagen ${fileName} está dañada o tiene un formato inesperado.`);
+        if (!validMediaSignature(path.extname(fileName).toLowerCase(), file)) {
+            throw new Error(`El archivo ${fileName} está dañado o tiene un formato inesperado.`);
         }
-        archive.addFile(`uploads/${fileName}`, image);
+        archive.addFile(`uploads/${fileName}`, file);
     }
 
     return archive.toBuffer();
@@ -686,6 +814,7 @@ async function handleRequest(request, response) {
                     modulo: item.modulo || '',
                     conectores: item.conectores || '',
                     imagen: protectedImageUrl(item.imagen),
+                    archivosPorModulo: mapModuleAttachments(item.archivosPorModulo),
                     fechaPublicacion: item.fechaPublicacion
                 }))
                 : [];
@@ -1122,7 +1251,8 @@ async function handleRequest(request, response) {
             const publications = Array.isArray(data.publicaciones)
                 ? data.publicaciones.map(item => ({
                     ...item,
-                    imagenProtegida: protectedImageUrl(item.imagen)
+                    imagenProtegida: protectedImageUrl(item.imagen),
+                    archivosPorModulo: mapModuleAttachments(item.archivosPorModulo, true)
                 }))
                 : [];
             sendJson(response, 200, publications);
@@ -1152,7 +1282,7 @@ async function handleRequest(request, response) {
             response.end(archive);
         } catch (error) {
             console.error('No se pudo exportar la base de datos:', error);
-            sendJson(response, 500, { error: 'No se pudo crear el respaldo. Verifica que las imágenes referenciadas existan.' });
+            sendJson(response, 500, { error: 'No se pudo crear el respaldo. Verifica que los archivos vinculados existan.' });
         }
         return;
     }
@@ -1167,7 +1297,7 @@ async function handleRequest(request, response) {
 
         let archive;
         let importedData;
-        let imageEntries;
+        let mediaEntries;
         try {
             const archiveBuffer = await readBinaryBody(
                 request,
@@ -1200,7 +1330,7 @@ async function handleRequest(request, response) {
                 throw new Error('No se pudo leer el data.json del respaldo.');
             }
             importedData = JSON.parse(dataBuffer.toString('utf8'));
-            imageEntries = validateBackupData(importedData, entries);
+            mediaEntries = validateBackupData(importedData, entries);
 
             const session = await getSession(request);
             if (!session || !importedData.usuarios.some(user => user.rol === 'Administrador'
@@ -1214,35 +1344,42 @@ async function handleRequest(request, response) {
             return;
         }
 
-        const newImageFiles = [];
+        const newMediaFiles = [];
         try {
             if (!supabaseEnabled) await fs.mkdir(uploadDirectory, { recursive: true });
-            for (const [archivePath, entry] of imageEntries) {
-                const image = entry.getData();
-                const extension = path.extname(archivePath.slice('uploads/'.length));
-                if (!Buffer.isBuffer(image) || image.length !== entry.header.size
-                    || !validImageSignature(imageTypeFromExtension(extension), image)) {
-                    throw new Error('Una imagen del respaldo está dañada o no coincide con su extensión.');
+            for (const [archivePath, entry] of mediaEntries) {
+                const file = entry.getData();
+                const extension = path.extname(archivePath.slice('uploads/'.length)).toLowerCase();
+                if (!Buffer.isBuffer(file) || file.length !== entry.header.size
+                    || !validMediaSignature(extension, file)) {
+                    throw new Error('Un archivo del respaldo está dañado o no coincide con su extensión.');
                 }
                 const fileName = `${randomUUID()}${extension}`;
                 let restoredUrl;
                 if (supabaseEnabled) {
-                    const contentType = imageTypeFromExtension(extension);
+                    const contentType = mediaTypesByExtension[extension];
                     await supabaseRequest(`/storage/v1/object/autopro-media/${fileName}`, {
                         method: 'POST',
                         headers: { 'Content-Type': contentType, 'x-upsert': 'false' },
-                        body: image
+                        body: file
                     });
                     restoredUrl = `${supabaseUrl}/storage/v1/object/public/autopro-media/${fileName}`;
                 } else {
-                    await fs.writeFile(path.join(uploadDirectory, fileName), image, { flag: 'wx' });
-                    newImageFiles.push(fileName);
+                    await fs.writeFile(path.join(uploadDirectory, fileName), file, { flag: 'wx' });
+                    newMediaFiles.push(fileName);
                     restoredUrl = `/uploads/${fileName}`;
                 }
                 importedData.publicaciones.forEach(publication => {
-                    if (publication.imagen && imageFileName(publication.imagen) === archivePath.slice('uploads/'.length)) {
+                    if (publication.imagen && mediaFileName(publication.imagen) === archivePath.slice('uploads/'.length)) {
                         publication.imagen = restoredUrl;
                     }
+                    (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
+                        .forEach(moduleEntry => (Array.isArray(moduleEntry.archivos) ? moduleEntry.archivos : [])
+                            .forEach(moduleFile => {
+                                if (mediaFileName(moduleFile.url) === archivePath.slice('uploads/'.length)) {
+                                    moduleFile.url = restoredUrl;
+                                }
+                            }));
                 });
             }
             await replaceData(importedData);
@@ -1250,12 +1387,93 @@ async function handleRequest(request, response) {
             sendJson(response, 200, {
                 ok: true,
                 publicaciones: importedData.publicaciones.length,
-                imagenes: imageEntries.length
+                archivos: mediaEntries.size
             });
         } catch (error) {
-            await Promise.all(newImageFiles.map(fileName => fs.unlink(path.join(uploadDirectory, fileName)).catch(() => {})));
+            await Promise.all(newMediaFiles.map(fileName => fs.unlink(path.join(uploadDirectory, fileName)).catch(() => {})));
             console.error('No se pudo importar el respaldo:', error);
             sendJson(response, 500, { error: error.message || 'No se pudo importar el respaldo.' });
+        }
+        return;
+    }
+
+    if (request.method === 'POST' && pathname === '/api/admin/archivos-modulo') {
+        if (!await adminOnly(request, response)) return;
+        if (supabaseEnabled) {
+            try {
+                await supabaseRequest('/rest/v1/autopro_publicaciones?select=archivos_por_modulo&limit=0');
+            } catch (error) {
+                if (error.statusCode === 400) {
+                    sendJson(response, 503, {
+                        error: 'Actualiza el esquema de Supabase ejecutando supabase/schema.sql antes de adjuntar archivos.'
+                    });
+                    return;
+                }
+                console.error('No se pudo verificar el esquema de archivos por módulo:', error);
+                sendJson(response, 502, { error: 'No se pudo verificar el almacenamiento de archivos.' });
+                return;
+            }
+        }
+        const contentType = (request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        if (!Object.values(mediaTypesByExtension).includes(contentType)) {
+            sendJson(response, 415, { error: 'Formato no permitido. Usa PDF, imágenes, DOC/DOCX o XLS/XLSX.' });
+            return;
+        }
+
+        let originalName;
+        try {
+            originalName = decodeURIComponent(request.headers['x-file-name'] || '');
+        } catch {
+            sendJson(response, 400, { error: 'El nombre del archivo no es válido.' });
+            return;
+        }
+        const safeName = path.basename(originalName).replace(/[^\p{L}\p{N}._ -]/gu, '').trim();
+        const extension = path.extname(safeName).toLowerCase();
+        if (!safeName || safeName.length > 120 || mediaTypesByExtension[extension] !== contentType) {
+            sendJson(response, 400, { error: 'El nombre del archivo debe incluir una extensión compatible con su formato.' });
+            return;
+        }
+
+        try {
+            const file = await readBinaryBody(
+                request,
+                imageUploadLimit,
+                `El archivo excede el límite de ${Math.floor(imageUploadLimit / (1024 * 1024))} MB.`
+            );
+            if (!file.length || !validMediaSignature(extension, file)) {
+                sendJson(response, 400, { error: 'El contenido no coincide con el tipo de archivo indicado.' });
+                return;
+            }
+            if (!supabaseEnabled) await fs.mkdir(uploadDirectory, { recursive: true });
+            const storedName = `${randomUUID()}${extension}`;
+            let url;
+            if (supabaseEnabled) {
+                await supabaseRequest(`/storage/v1/object/autopro-media/${storedName}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': contentType, 'x-upsert': 'false' },
+                    body: file
+                });
+                url = `${supabaseUrl}/storage/v1/object/public/autopro-media/${storedName}`;
+            } else {
+                await fs.writeFile(path.join(uploadDirectory, storedName), file, { flag: 'wx' });
+                url = `/uploads/${storedName}`;
+            }
+            sendJson(response, 201, {
+                archivo: {
+                    url,
+                    nombre: safeName,
+                    tipo: contentType
+                }
+            });
+        } catch (error) {
+            console.error('No se pudo guardar el archivo del módulo:', error);
+            sendJson(response, error.statusCode || 500, {
+                error: error.statusCode === 413
+                    ? error.message
+                    : error.statusCode === 400 && supabaseEnabled
+                        ? 'Actualiza los formatos permitidos del bucket ejecutando supabase/schema.sql.'
+                        : 'No se pudo guardar el archivo del módulo.'
+            });
         }
         return;
     }
@@ -1339,13 +1557,23 @@ async function handleRequest(request, response) {
                 .filter(Boolean))]
                 .join(', ')
             : '';
+        const moduleNames = modulo.split(',').map(value => value.trim()).filter(Boolean);
         const conectores = typeof publicationInput.conectores === 'string' ? publicationInput.conectores.trim() : '';
         const categoria = typeof publicationInput.categoria === 'string' ? publicationInput.categoria.trim() : '';
         const imagen = publicationInput.imagen === '' ? null : publicationInput.imagen;
+        let archivosPorModulo = null;
+        if (publicationInput.archivosPorModulo !== undefined) {
+            try {
+                archivosPorModulo = validateModuleAttachments(publicationInput.archivosPorModulo);
+            } catch (error) {
+                sendJson(response, 400, { error: error.message });
+                return;
+            }
+        }
         if (!titulo || titulo.length > 150 || !contenido || contenido.length > 10_000
             || !marca || marca.length > 100 || !modelo || modelo.length > 100
             || !Number.isInteger(anio) || anio < 1886 || anio > 2100
-            || !motor || motor.length > 100 || !modulo || modulo.length > 500
+            || !motor || motor.length > 100 || !modulo || modulo.length > 500 || moduleNames.length > 20
             || !conectores || conectores.length > 2000
             || !categoria || categoria.length > 100
             || (imagen !== null && !isAllowedImageUrl(imagen))) {
@@ -1378,6 +1606,8 @@ async function handleRequest(request, response) {
                     modulo,
                     conectores,
                     imagen,
+                    archivosPorModulo: archivosPorModulo
+                        || (existing && Array.isArray(existing.archivosPorModulo) ? existing.archivosPorModulo : []),
                     fechaPublicacion: existing ? existing.fechaPublicacion : new Date().toISOString()
                 };
                 if (existing) {
@@ -1425,17 +1655,39 @@ async function handleRequest(request, response) {
     }
 
     const mediaMatch = request.method === 'GET'
-        ? pathname.match(/^\/api\/medios\/([a-f0-9-]+\.(png|jpg|webp|gif))$/)
+        ? pathname.match(/^\/api\/medios\/([a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx))$/)
         : null;
     if (mediaMatch) {
         if (!await getSession(request)) {
-            sendJson(response, 401, { error: 'Inicia sesión para ver este diagrama.' });
+            sendJson(response, 401, { error: 'Inicia sesión para ver los archivos de la biblioteca.' });
             return;
         }
         try {
             const fileName = mediaMatch[1];
+            const data = await readData();
+            let downloadName = fileName;
+            const isReferenced = (Array.isArray(data.publicaciones) ? data.publicaciones : [])
+                .some(publication => {
+                    if (publication.imagen && isAllowedMediaUrl(publication.imagen)
+                        && mediaFileName(publication.imagen) === fileName) return true;
+                    return (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
+                        .some(entry => (Array.isArray(entry.archivos) ? entry.archivos : [])
+                            .some(file => {
+                                if (!file || !isAllowedMediaUrl(file.url) || mediaFileName(file.url) !== fileName) return false;
+                                if (typeof file.nombre === 'string') downloadName = path.basename(file.nombre);
+                                return true;
+                            }));
+                });
+            if (!isReferenced) {
+                sendJson(response, 404, { error: 'Archivo no encontrado.' });
+                return;
+            }
             if (vercelDeployment && supabaseEnabled) {
-                const signedUrl = await createSupabaseSignedImageUrl(fileName);
+                const isImage = Boolean(imageTypeFromExtension(path.extname(fileName).toLowerCase()));
+                const signedUrl = await createSupabaseSignedImageUrl(
+                    fileName,
+                    isImage ? '' : downloadName
+                );
                 response.writeHead(302, {
                     Location: signedUrl,
                     'Cache-Control': 'private, no-store'
@@ -1443,30 +1695,36 @@ async function handleRequest(request, response) {
                 response.end();
                 return;
             }
-            const image = supabaseEnabled
-                ? await downloadSupabaseImage(fileName)
+            const file = supabaseEnabled
+                ? await downloadSupabaseMedia(fileName)
                 : await fs.readFile(path.join(uploadDirectory, fileName));
-            if (image.length > 5 * 1024 * 1024) {
-                sendJson(response, 413, { error: 'El diagrama almacenado excede el tamaño permitido.' });
+            if (file.length > 5 * 1024 * 1024) {
+                sendJson(response, 413, { error: 'El archivo almacenado excede el tamaño permitido.' });
                 return;
             }
-            const contentType = imageTypeFromExtension(path.extname(fileName));
-            if (!validImageSignature(contentType, image)) {
-                throw new Error('El diagrama almacenado no es una imagen válida.');
+            const extension = path.extname(fileName).toLowerCase();
+            const contentType = mediaTypesByExtension[extension];
+            if (!contentType || !validMediaSignature(extension, file)) {
+                throw new Error('El archivo almacenado no coincide con un formato permitido.');
             }
+            const isImage = Boolean(imageTypeFromExtension(extension));
+            const safeDownloadName = downloadName.replace(/["\\\r\n]/g, '_');
+            const fallbackDownloadName = safeDownloadName.replace(/[^\x20-\x7E]/g, '_').replace(/[;]/g, '_');
+            const encodedDownloadName = encodeURIComponent(safeDownloadName)
+                .replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
             response.writeHead(200, {
                 'Content-Type': contentType,
                 'X-Content-Type-Options': 'nosniff',
-                'Content-Disposition': `inline; filename="${fileName}"`,
+                'Content-Disposition': `${isImage ? 'inline' : 'attachment'}; filename="${fallbackDownloadName}"; filename*=UTF-8''${encodedDownloadName}`,
                 'Cache-Control': 'private, no-store'
             });
-            response.end(image);
+            response.end(file);
         } catch (error) {
             if (error.code === 'ENOENT' || error.statusCode === 404) {
-                sendJson(response, 404, { error: 'Imagen no encontrada.' });
+                sendJson(response, 404, { error: 'Archivo no encontrado.' });
             } else {
-                console.error('No se pudo leer la imagen:', error);
-                sendJson(response, error.statusCode || 500, { error: 'No se pudo leer la imagen.' });
+                console.error('No se pudo leer el archivo de la biblioteca:', error);
+                sendJson(response, error.statusCode || 500, { error: 'No se pudo leer el archivo.' });
             }
         }
         return;
