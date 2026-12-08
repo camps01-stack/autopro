@@ -9,11 +9,15 @@ const librarySearch = document.getElementById('library-search');
 const libraryClear = document.getElementById('library-clear');
 const libraryCount = document.getElementById('library-count');
 const libraryPublications = document.getElementById('library-publications');
-const supportPanel = document.getElementById('support-panel');
+const supportOpen = document.getElementById('support-open');
+const supportDialog = document.getElementById('support-dialog');
+const supportClose = document.getElementById('support-close');
+const supportReplyCount = document.getElementById('support-reply-count');
 const supportForm = document.getElementById('support-form');
 const supportTickets = document.getElementById('support-tickets');
 let allPublications = [];
 let brandOpenCounts = new Map();
+let supportPollInterval = null;
 
 function showAlert(container, message, type = 'error') {
     container.textContent = message;
@@ -42,13 +46,26 @@ async function showLibrary(user) {
     authPanel.classList.add('hidden');
     libraryPanel.classList.remove('hidden');
     filterPublications();
-    supportPanel.classList.toggle('hidden', user.rol !== 'Técnico');
-    if (user.rol === 'Técnico') {
+    const isTechnician = user.rol === 'Técnico';
+    supportOpen.classList.toggle('hidden', !isTechnician);
+    if (supportPollInterval) {
+        window.clearInterval(supportPollInterval);
+        supportPollInterval = null;
+    }
+    if (isTechnician) {
         try {
             await loadSupportTickets();
         } catch (error) {
             showSupportAlert(error.message);
         }
+        supportPollInterval = window.setInterval(async () => {
+            if (supportDialog.open) return;
+            try {
+                await loadSupportTickets();
+            } catch (error) {
+                showSupportAlert(error.message);
+            }
+        }, 30000);
     }
 }
 
@@ -75,7 +92,9 @@ function renderSupportTickets(tickets) {
         subject.textContent = ticket.asunto;
         const metadata = document.createElement('p');
         metadata.className = 'text-xs text-slate-500 mt-1';
-        metadata.textContent = `${ticket.tema} · ${ticket.estado}`;
+        metadata.textContent = `${ticket.tema} · ${
+            ticket.estado === 'Respondida' ? 'Te respondimos' : 'Pendiente de respuesta'
+        }`;
         title.append(subject, metadata);
         const date = document.createElement('time');
         date.className = 'text-xs text-slate-500';
@@ -142,7 +161,14 @@ function renderSupportTickets(tickets) {
 
 async function loadSupportTickets() {
     const tickets = await requestJson('/api/soporte');
-    renderSupportTickets(Array.isArray(tickets) ? tickets : []);
+    const safeTickets = Array.isArray(tickets) ? tickets : [];
+    renderSupportTickets(safeTickets);
+    const answeredCount = safeTickets.filter(ticket => ticket.estado === 'Respondida').length;
+    supportReplyCount.classList.toggle('hidden', answeredCount === 0);
+    supportReplyCount.textContent = answeredCount > 9 ? '9+' : String(answeredCount);
+    supportOpen.setAttribute('aria-label', answeredCount
+        ? `Soporte técnico: ${answeredCount} ${answeredCount === 1 ? 'respuesta nueva' : 'respuestas nuevas'}`
+        : 'Abrir soporte técnico');
 }
 
 function normalizeSearchText(value) {
@@ -576,6 +602,22 @@ document.getElementById('support-refresh').addEventListener('click', async () =>
     }
 });
 
+supportOpen.addEventListener('click', () => {
+    if (!supportDialog.open) supportDialog.showModal();
+    supportOpen.setAttribute('aria-expanded', 'true');
+    supportClose.focus();
+    loadSupportTickets().catch(error => showSupportAlert(error.message));
+});
+
+supportClose.addEventListener('click', () => supportDialog.close());
+supportDialog.addEventListener('click', event => {
+    if (event.target === supportDialog) supportDialog.close();
+});
+supportDialog.addEventListener('close', () => {
+    supportOpen.setAttribute('aria-expanded', 'false');
+    if (!supportOpen.classList.contains('hidden')) supportOpen.focus();
+});
+
 document.getElementById('logout-button').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -585,7 +627,12 @@ document.getElementById('logout-button').addEventListener('click', async event =
         librarySearch.value = '';
         libraryPublications.replaceChildren();
         supportTickets.replaceChildren();
-        supportPanel.classList.add('hidden');
+        if (supportPollInterval) {
+            window.clearInterval(supportPollInterval);
+            supportPollInterval = null;
+        }
+        if (supportDialog.open) supportDialog.close();
+        supportOpen.classList.add('hidden');
         libraryPanel.classList.add('hidden');
         authPanel.classList.remove('hidden');
         showAlert(loginAlert, 'Sesión cerrada.', 'success');
