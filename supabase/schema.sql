@@ -81,14 +81,27 @@ create table if not exists public.autopro_sesiones (
     user_id uuid not null,
     user_data jsonb not null,
     created_at timestamptz not null default now(),
+    last_seen_at timestamptz not null default now(),
     expires_at timestamptz not null
 );
+
+alter table public.autopro_sesiones
+    add column if not exists last_seen_at timestamptz;
+update public.autopro_sesiones
+    set last_seen_at = created_at
+    where last_seen_at is null;
+alter table public.autopro_sesiones
+    alter column last_seen_at set default now(),
+    alter column last_seen_at set not null;
 
 create index if not exists autopro_sesiones_expires_at_idx
 on public.autopro_sesiones (expires_at);
 
 create index if not exists autopro_sesiones_user_id_expires_at_idx
 on public.autopro_sesiones (user_id, expires_at);
+
+create index if not exists autopro_sesiones_last_seen_at_idx
+on public.autopro_sesiones (last_seen_at);
 
 alter table public.autopro_app_state enable row level security;
 alter table public.autopro_publicaciones enable row level security;
@@ -102,7 +115,7 @@ revoke all on public.autopro_sesiones from anon, authenticated;
 grant select, insert, update, delete on public.autopro_app_state to service_role;
 grant select, insert, update, delete on public.autopro_publicaciones to service_role;
 grant select, insert, update, delete on public.autopro_usuarios to service_role;
-grant select, insert, delete on public.autopro_sesiones to service_role;
+grant select, insert, update, delete on public.autopro_sesiones to service_role;
 
 create or replace function public.create_autopro_session(
     p_token_hash text,
@@ -135,8 +148,14 @@ begin
         return false;
     end if;
 
-    insert into public.autopro_sesiones (token_hash, user_id, user_data, expires_at)
-    values (p_token_hash, p_user_id, p_user_data, p_expires_at);
+    insert into public.autopro_sesiones (
+        token_hash,
+        user_id,
+        user_data,
+        expires_at,
+        last_seen_at
+    )
+    values (p_token_hash, p_user_id, p_user_data, p_expires_at, now());
 
     return true;
 end;

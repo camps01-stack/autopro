@@ -42,6 +42,7 @@ const subscriptionPlanMonths = new Map([
 ]);
 const trialDurationMs = 24 * 60 * 60 * 1000;
 const basicUserSessionLimit = 2;
+const onlineSessionWindowMs = 2 * 60 * 1000;
 const scrypt = promisify(scryptCallback);
 const sessions = new Map();
 const sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -552,7 +553,7 @@ async function getSession(request) {
         const query = new URLSearchParams({
             token_hash: `eq.${tokenHash}`,
             expires_at: `gt.${new Date().toISOString()}`,
-            select: 'token_hash,user_id,user_data,expires_at'
+            select: 'token_hash,user_id,user_data,expires_at,last_seen_at'
         });
         const rows = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`);
         if (!rows.length) return null;
@@ -563,7 +564,8 @@ async function getSession(request) {
                 ...rows[0].user_data,
                 rol: normalizeAccountRole(rows[0].user_data.rol)
             },
-            expiresAt: Date.parse(rows[0].expires_at)
+            expiresAt: Date.parse(rows[0].expires_at),
+            lastSeenAt: Date.parse(rows[0].last_seen_at)
         };
     }
 
@@ -577,6 +579,99 @@ async function getSession(request) {
         token,
         ...session,
         user: { ...session.user, rol: normalizeAccountRole(session.user.rol) }
+    };
+}
+
+async function updateSessionHeartbeat(session) {
+    const now = new Date();
+    if (vercelDeployment) {
+        const query = new URLSearchParams({
+            token_hash: `eq.${session.tokenHash}`,
+            expires_at: `gt.${now.toISOString()}`
+        });
+        const rows = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Prefer: 'return=representation'
+            },
+            body: JSON.stringify({ last_seen_at: now.toISOString() })
+        });
+        return Array.isArray(rows) && rows.length > 0;
+    }
+
+    const currentSession = sessions.get(session.token);
+    if (!currentSession || currentSession.expiresAt <= now.getTime()) {
+        if (currentSession) sessions.delete(session.token);
+        return false;
+    }
+    currentSession.lastSeenAt = now.getTime();
+    return true;
+}
+
+async function getSessionActivity(userIds = null) {
+    const now = Date.now();
+    const selectedUserIds = userIds === null ? null : new Set(userIds);
+    let activeSessions;
+    if (vercelDeployment) {
+        const queryParameters = {
+            expires_at: `gt.${new Date(now).toISOString()}`,
+            select: 'user_id,expires_at,last_seen_at'
+        };
+        if (selectedUserIds && selectedUserIds.size === 0) {
+            activeSessions = [];
+        } else {
+            if (selectedUserIds) {
+                queryParameters.user_id = `in.(${Array.from(selectedUserIds).join(',')})`;
+            }
+            const query = new URLSearchParams(queryParameters);
+            activeSessions = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`);
+        }
+    } else {
+        activeSessions = [];
+        for (const [token, session] of sessions) {
+            if (session.expiresAt <= now) {
+                sessions.delete(token);
+            } else if (!selectedUserIds || selectedUserIds.has(session.user.id)) {
+                activeSessions.push({
+                    user_id: session.user.id,
+                    expires_at: new Date(session.expiresAt).toISOString(),
+                    last_seen_at: new Date(
+                        session.lastSeenAt || session.expiresAt - sessionDurationMs
+                    ).toISOString()
+                });
+            }
+        }
+    }
+
+    const activityByUser = new Map();
+    const onlineUsers = new Set();
+    let totalSessions = 0;
+    activeSessions.forEach(activeSession => {
+        const expiresAt = Date.parse(activeSession.expires_at);
+        if ((selectedUserIds && !selectedUserIds.has(activeSession.user_id))
+            || !Number.isFinite(expiresAt) || expiresAt <= now) {
+            return;
+        }
+        totalSessions += 1;
+        const activity = activityByUser.get(activeSession.user_id) || {
+            devices: 0,
+            enLinea: false
+        };
+        activity.devices += 1;
+        const lastSeenAt = Date.parse(activeSession.last_seen_at);
+        if (Number.isFinite(lastSeenAt) && lastSeenAt >= now - onlineSessionWindowMs) {
+            onlineUsers.add(activeSession.user_id);
+            activity.enLinea = true;
+        }
+        activityByUser.set(activeSession.user_id, activity);
+    });
+
+    return {
+        activityByUser,
+        onlineUsers,
+        conectadosEnLinea: onlineUsers.size,
+        sesionesActivas: totalSessions
     };
 }
 
@@ -650,7 +745,8 @@ async function createUser(userInput, firstAdmin = false) {
 
 async function startSession(response, user) {
     const token = randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + sessionDurationMs;
+    const now = Date.now();
+    const expiresAt = now + sessionDurationMs;
     const isBasicUser = normalizeAccountRole(user.rol) === 'Técnico';
     if (vercelDeployment) {
         const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -658,7 +754,8 @@ async function startSession(response, user) {
             token_hash: tokenHash,
             user_id: user.id,
             user_data: publicUser(user),
-            expires_at: new Date(expiresAt).toISOString()
+            expires_at: new Date(expiresAt).toISOString(),
+            last_seen_at: new Date(now).toISOString()
         };
         if (isBasicUser) {
             const created = await supabaseRequest('/rest/v1/rpc/create_autopro_session', {
@@ -690,7 +787,7 @@ async function startSession(response, user) {
             }
         }
         if (isBasicUser && activeUserSessions >= basicUserSessionLimit) return false;
-        sessions.set(token, { user, expiresAt });
+        sessions.set(token, { user, expiresAt, lastSeenAt: now });
     }
     setSessionCookie(response, token, sessionDurationMs / 1000);
     return true;
@@ -1045,8 +1142,14 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'GET' && pathname === '/api/sesion') {
-        const session = await getSession(request);
-        sendJson(response, 200, { usuario: session ? publicUser(session.user) : null });
+        try {
+            let session = await getSession(request);
+            if (session && !await updateSessionHeartbeat(session)) session = null;
+            sendJson(response, 200, { usuario: session ? publicUser(session.user) : null });
+        } catch (error) {
+            console.error('No se pudo actualizar la actividad de la sesión:', error);
+            sendJson(response, 500, { error: 'No se pudo actualizar la actividad de la sesión.' });
+        }
         return;
     }
 
@@ -1530,10 +1633,42 @@ async function handleRequest(request, response) {
         try {
             const data = await readData();
             const users = Array.isArray(data.usuarios) ? data.usuarios.map(publicUser) : [];
-            sendJson(response, 200, users);
+            const activity = await getSessionActivity(users.map(user => user.id));
+            sendJson(response, 200, {
+                usuarios: users.map(user => {
+                    const userActivity = activity.activityByUser.get(user.id);
+                    return {
+                        ...user,
+                        dispositivosActivos: userActivity ? userActivity.devices : 0,
+                        enLinea: userActivity ? userActivity.enLinea : false
+                    };
+                }),
+                conectadosEnLinea: activity.conectadosEnLinea,
+                sesionesActivas: activity.sesionesActivas
+            });
         } catch (error) {
             console.error('No se pudieron leer las cuentas:', error);
             sendJson(response, 500, { error: 'No se pudieron leer las cuentas.' });
+        }
+        return;
+    }
+
+    if (request.method === 'GET' && pathname === '/api/admin/actividad') {
+        if (!await adminOnly(request, response)) return;
+        try {
+            const activity = await getSessionActivity();
+            sendJson(response, 200, {
+                usuarios: Array.from(activity.activityByUser, ([id, userActivity]) => ({
+                    id,
+                    dispositivosActivos: userActivity.devices,
+                    enLinea: userActivity.enLinea
+                })),
+                conectadosEnLinea: activity.conectadosEnLinea,
+                sesionesActivas: activity.sesionesActivas
+            });
+        } catch (error) {
+            console.error('No se pudo leer la actividad de las cuentas:', error);
+            sendJson(response, 500, { error: 'No se pudo leer la actividad de las cuentas.' });
         }
         return;
     }

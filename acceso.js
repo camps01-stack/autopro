@@ -20,6 +20,7 @@ let allPublications = [];
 let brandOpenCounts = new Map();
 let supportPollInterval = null;
 let subscriptionTicker = null;
+let sessionHeartbeatInterval = null;
 
 function showAlert(container, message, type = 'error') {
     container.textContent = message;
@@ -81,6 +82,7 @@ async function showLibrary(user) {
             }
         }, 30000);
     }
+    startSessionHeartbeat();
 }
 
 function stopSubscriptionTicker() {
@@ -89,8 +91,33 @@ function stopSubscriptionTicker() {
     subscriptionTicker = null;
 }
 
+function stopSessionHeartbeat() {
+    if (!sessionHeartbeatInterval) return;
+    window.clearInterval(sessionHeartbeatInterval);
+    sessionHeartbeatInterval = null;
+}
+
+function startSessionHeartbeat() {
+    stopSessionHeartbeat();
+    sessionHeartbeatInterval = window.setInterval(async () => {
+        try {
+            const { usuario } = await requestJson('/api/sesion');
+            if (!usuario) {
+                lockSubscriptionAccess('Tu sesión terminó o fue cerrada. Vuelve a iniciar sesión.');
+            }
+        } catch (error) {
+            if ([401, 403].includes(error.status)) {
+                lockSubscriptionAccess(error.message);
+            } else {
+                showAlert(libraryAlert, error.message);
+            }
+        }
+    }, 60000);
+}
+
 function lockSubscriptionAccess(message) {
     stopSubscriptionTicker();
+    stopSessionHeartbeat();
     allPublications = [];
     libraryPublications.replaceChildren();
     libraryPanel.classList.add('hidden');
@@ -761,6 +788,7 @@ document.getElementById('logout-button').addEventListener('click', async event =
             window.clearInterval(supportPollInterval);
             supportPollInterval = null;
         }
+        stopSessionHeartbeat();
         if (supportDialog.open) supportDialog.close();
         supportOpen.classList.add('hidden');
         supportOpen.classList.remove('inline-flex');

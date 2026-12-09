@@ -13,6 +13,7 @@ const supportInboxOpen = document.getElementById('support-inbox-open');
 const supportInboxCount = document.getElementById('support-inbox-count');
 const supportInboxClose = document.getElementById('support-inbox-close');
 const usersList = document.getElementById('lista-usuarios');
+const usersOnlineSummary = document.getElementById('users-online-summary');
 const resetForm = document.getElementById('form-admin-reset');
 const resetPanel = document.getElementById('admin-reset-panel');
 const megabyte = 1024 * 1024;
@@ -24,6 +25,7 @@ let editingPublicationImage = null;
 let currentAdminId = null;
 let currentRole = null;
 let supportInboxPollInterval = null;
+let sessionHeartbeatInterval = null;
 let publicationModules = [];
 let nextModuleId = 0;
 let imageUploadLimitBytes = 5 * megabyte;
@@ -488,8 +490,45 @@ function localDateInputValue(date) {
         .slice(0, 10);
 }
 
+function updateUsersOnlineSummary(result) {
+    const onlineUsers = Number.isSafeInteger(result.conectadosEnLinea)
+        ? result.conectadosEnLinea
+        : 0;
+    const activeSessions = Number.isSafeInteger(result.sesionesActivas)
+        ? result.sesionesActivas
+        : 0;
+    usersOnlineSummary.textContent = `En línea ahora: ${onlineUsers} ${
+        onlineUsers === 1 ? 'usuario' : 'usuarios'
+    } · ${activeSessions} ${activeSessions === 1 ? 'dispositivo' : 'dispositivos'} con sesión vigente.`;
+}
+
+function updateUserActivityLine(element, user) {
+    const devices = Number.isSafeInteger(user.dispositivosActivos)
+        ? user.dispositivosActivos
+        : 0;
+    element.className = `mt-1 text-xs font-semibold ${
+        user.enLinea ? 'text-emerald-700' : 'text-slate-500'
+    }`;
+    element.textContent = `${user.enLinea ? 'En línea' : 'Fuera de línea'} · ${devices} ${
+        devices === 1 ? 'dispositivo' : 'dispositivos'
+    } con sesión activa`;
+}
+
+async function refreshUserActivity() {
+    const result = await requestJson('/api/admin/actividad');
+    updateUsersOnlineSummary(result);
+    const activityById = new Map(result.usuarios.map(user => [user.id, user]));
+    usersList.querySelectorAll('[data-user-activity]').forEach(element => {
+        const user = activityById.get(element.dataset.userActivity)
+            || { dispositivosActivos: 0, enLinea: false };
+        updateUserActivityLine(element, user);
+    });
+}
+
 async function loadUsers() {
-    const users = await requestJson('/api/admin/usuarios');
+    const result = await requestJson('/api/admin/usuarios');
+    const users = result.usuarios;
+    updateUsersOnlineSummary(result);
     usersList.replaceChildren();
     users.forEach(user => {
         const row = document.createElement('div');
@@ -502,10 +541,13 @@ async function loadUsers() {
         const email = document.createElement('span');
         email.className = 'text-slate-500';
         email.textContent = user.email;
+        const userActivity = document.createElement('p');
+        userActivity.dataset.userActivity = user.id;
+        updateUserActivityLine(userActivity, user);
         const status = document.createElement('span');
         status.className = `ml-2 text-xs font-semibold ${user.activo === false ? 'text-red-700' : 'text-emerald-700'}`;
         status.textContent = user.activo === false ? 'Suspendida' : 'Activa';
-        information.append(name, status, document.createElement('br'), email);
+        information.append(name, status, document.createElement('br'), email, userActivity);
         if (user.rol === 'Técnico') {
             const subscriptionStatus = document.createElement('p');
             subscriptionStatus.className = 'mt-1 text-xs font-semibold text-slate-600';
@@ -941,6 +983,29 @@ function stopSupportInboxPolling() {
     supportInboxPollInterval = null;
 }
 
+function stopSessionHeartbeat() {
+    if (!sessionHeartbeatInterval) return;
+    window.clearInterval(sessionHeartbeatInterval);
+    sessionHeartbeatInterval = null;
+}
+
+function startSessionHeartbeat() {
+    stopSessionHeartbeat();
+    sessionHeartbeatInterval = window.setInterval(async () => {
+        try {
+            const { usuario } = await requestJson('/api/sesion');
+            if (!usuario || !['Administrador', 'Colaborador'].includes(usuario.rol)) {
+                stopSessionHeartbeat();
+                await initializeAdmin();
+                return;
+            }
+            if (currentRole === 'Administrador') await refreshUserActivity();
+        } catch (error) {
+            showAlert(error.message);
+        }
+    }, 60000);
+}
+
 function startSupportInboxPolling() {
     stopSupportInboxPolling();
     supportInboxPollInterval = window.setInterval(async () => {
@@ -978,10 +1043,12 @@ async function openDashboard(user) {
         showSupportAlert(error.message);
     }
     startSupportInboxPolling();
+    startSessionHeartbeat();
 }
 
 async function initializeAdmin() {
     stopSupportInboxPolling();
+    stopSessionHeartbeat();
     hidePanels();
     try {
         const [status, session] = await Promise.all([

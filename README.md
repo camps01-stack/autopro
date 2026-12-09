@@ -30,11 +30,13 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 
 Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera.
 
-- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios, sus roles y suscripciones de 1, 3, 6 o 12 meses, suspender planes y definir vigencias personalizadas en días o por fecha; gestionar tickets desde la bandeja independiente de soporte; e importar y exportar respaldos.
+- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios, sus roles y suscripciones de 1, 3, 6 o 12 meses, suspender planes y definir vigencias personalizadas en días o por fecha; consultar cuántos usuarios están en línea y las sesiones activas por cuenta; gestionar tickets desde la bandeja independiente de soporte; e importar y exportar respaldos.
 - **Colaborador:** puede publicar contenido nuevo, crear cuentas Técnico y responder tickets desde la bandeja independiente. No puede editar ni eliminar publicaciones, administrar cuentas existentes ni usar respaldos.
 - **Técnico:** consulta la biblioteca y puede crear y responder sus propios tickets de soporte.
 
 Las cuentas Técnico nuevas, ya sean de registro público o creadas desde el panel, reciben 1 día de prueba. Los planes se calculan por meses calendario; renovar el mismo plan suma tiempo al vencimiento vigente, mientras cambiar a otro plan comienza hoy sin sumar el plan anterior. Al suspender un plan se bloquea el acceso y se pausa el contador; al reactivarlo se conservan los días restantes. El Administrador también puede asignar una cantidad personalizada de días o elegir una fecha de vencimiento. Las cuentas antiguas sin suscripción conservan acceso hasta que se les asigne su primer plan.
+
+En **Cuentas registradas**, el Administrador ve cuántas cuentas están en línea y cuántas sesiones vigentes tiene cada usuario. Se considera en línea si el portal ha enviado actividad en los últimos 2 minutos; una sesión vigente permanece contada como dispositivo activo hasta cerrar sesión o vencer después de 8 horas.
 
 Las respuestas de Administradores y Colaboradores se muestran como **Soporte Técnico**, sin exponer sus nombres personales.
 En la bandeja, Administradores y Colaboradores pueden marcar cada consulta como vista o pendiente; el contador indica las consultas sin revisar y un nuevo mensaje de un Técnico vuelve a marcar el ticket como pendiente. Los Técnicos también pueden marcar las respuestas como leídas/recibidas; las nuevas respuestas aparecen en el contador del botón de soporte.
@@ -93,7 +95,7 @@ La autenticación y las sesiones se gestionan desde el backend Autopro; perfiles
 ### 2. Preparar Supabase
 
 1. Abre tu proyecto Supabase y entra en **SQL Editor > New query**.
-2. Copia el contenido actualizado de `supabase/schema.sql` y ejecútalo antes del despliegue. Además de las tablas existentes, crea la tabla `autopro_sesiones` que Vercel necesita y la función transaccional para limitar las sesiones de Técnicos; también agrega los adjuntos por módulo y permite sus tipos de archivo en Storage.
+2. Copia el contenido actualizado de `supabase/schema.sql` y ejecútalo antes del despliegue. Además de las tablas existentes, crea la tabla `autopro_sesiones` que Vercel necesita, la función transaccional para limitar las sesiones de Técnicos y los campos de latido que permiten mostrar actividad en línea; también agrega los adjuntos por módulo y permite sus tipos de archivo en Storage.
 3. En **Project Settings > API Keys**, copia el **Project URL** y una **Secret key** (`sb_secret_...`). Si tu proyecto solo ofrece la clave antigua, también se acepta `service_role`.
 4. No pegues la Secret key en archivos frontend, GitHub, chats ni en variables con prefijo `VITE_` o `NEXT_PUBLIC_`.
 
