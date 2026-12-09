@@ -406,9 +406,23 @@ function validSubscription(subscription) {
     if (!Number.isFinite(startsAt) || !Number.isFinite(expiresAt) || expiresAt <= startsAt) {
         return false;
     }
-    return subscription.plan === 'Prueba'
-        ? subscription.esPrueba
-        : subscriptionPlanMonths.has(subscription.plan) && !subscription.esPrueba;
+    if (subscription.suspendida !== undefined && typeof subscription.suspendida !== 'boolean') {
+        return false;
+    }
+    if (subscription.suspendida === true) {
+        if (typeof subscription.suspendidaEn !== 'string'
+            || !Number.isFinite(Date.parse(subscription.suspendidaEn))
+            || !Number.isSafeInteger(subscription.milisegundosRestantes)
+            || subscription.milisegundosRestantes <= 0) {
+            return false;
+        }
+    } else if (subscription.suspendidaEn !== undefined
+        || subscription.milisegundosRestantes !== undefined) {
+        return false;
+    }
+    if (subscription.plan === 'Prueba') return subscription.esPrueba;
+    return !subscription.esPrueba
+        && (subscriptionPlanMonths.has(subscription.plan) || subscription.plan === 'Personalizado');
 }
 
 function createTrialSubscription(start = new Date()) {
@@ -439,13 +453,17 @@ function hasActiveSubscription(user) {
         || user.suscripcion === undefined || user.suscripcion === null) {
         return true;
     }
-    return validSubscription(user.suscripcion) && Date.parse(user.suscripcion.vence) > Date.now();
+    return validSubscription(user.suscripcion)
+        && user.suscripcion.suspendida !== true
+        && Date.parse(user.suscripcion.vence) > Date.now();
 }
 
 function requireActiveSubscription(user, response) {
     if (hasActiveSubscription(user)) return true;
     sendJson(response, 403, {
-        error: 'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.'
+        error: user && user.suscripcion && user.suscripcion.suspendida
+            ? 'Tu suscripción está suspendida. Comunícate con el Administrador para reactivarla.'
+            : 'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.'
     });
     return false;
 }
@@ -1548,10 +1566,119 @@ async function handleRequest(request, response) {
             });
             return;
         }
-        if (!input || typeof input.plan !== 'string'
-            || !subscriptionPlanMonths.has(input.plan)) {
-            sendJson(response, 400, { error: 'Selecciona un plan de 1, 3, 6 o 12 meses.' });
+        const subscriptionAction = input && input.action;
+        if (subscriptionAction && !['suspend', 'resume'].includes(subscriptionAction)) {
+            sendJson(response, 400, { error: 'La acción para la suscripción no es válida.' });
             return;
+        }
+        if (['suspend', 'resume'].includes(subscriptionAction) && input.plan === undefined) {
+            try {
+                const user = await updateData(data => {
+                    const users = Array.isArray(data.usuarios) ? data.usuarios : [];
+                    const found = users.find(item => item.id === adminSubscriptionMatch[1]);
+                    if (!found) {
+                        const error = new Error('No se encontró la cuenta solicitada.');
+                        error.statusCode = 404;
+                        throw error;
+                    }
+                    if (normalizeAccountRole(found.rol) !== 'Técnico') {
+                        const error = new Error('Solo se pueden suspender planes de cuentas Técnico.');
+                        error.statusCode = 400;
+                        throw error;
+                    }
+                    const subscription = found.suscripcion;
+                    const now = new Date();
+                    if (!validSubscription(subscription)) {
+                        const error = new Error('La cuenta no tiene un plan válido para esta acción.');
+                        error.statusCode = 409;
+                        throw error;
+                    }
+                    if (subscriptionAction === 'suspend') {
+                        if (subscription.suspendida === true
+                            || Date.parse(subscription.vence) <= now.getTime()) {
+                            const error = new Error('Solo se puede suspender un plan vigente y activo.');
+                            error.statusCode = 409;
+                            throw error;
+                        }
+                        found.suscripcion = {
+                            ...subscription,
+                            suspendida: true,
+                            suspendidaEn: now.toISOString(),
+                            milisegundosRestantes: Date.parse(subscription.vence) - now.getTime()
+                        };
+                    } else {
+                        if (subscription.suspendida !== true) {
+                            const error = new Error('El plan no está suspendido.');
+                            error.statusCode = 409;
+                            throw error;
+                        }
+                        const resumedExpiry = new Date(
+                            now.getTime() + subscription.milisegundosRestantes
+                        );
+                        if (!Number.isFinite(resumedExpiry.getTime())) {
+                            const error = new Error('No se pudo calcular una nueva fecha de vencimiento.');
+                            error.statusCode = 409;
+                            throw error;
+                        }
+                        const resumedSubscription = { ...subscription };
+                        resumedSubscription.vence = resumedExpiry.toISOString();
+                        resumedSubscription.suspendida = false;
+                        delete resumedSubscription.suspendidaEn;
+                        delete resumedSubscription.milisegundosRestantes;
+                        found.suscripcion = resumedSubscription;
+                    }
+                    data.suscripcionesUsuarios[found.id] = found.suscripcion;
+                    return found;
+                });
+                await revokeUserSessions(user);
+                sendJson(response, 200, { ok: true, usuario: publicUser(user) });
+            } catch (error) {
+                if ([400, 404, 409].includes(error.statusCode)) {
+                    sendJson(response, error.statusCode, { error: error.message });
+                } else {
+                    console.error('No se pudo actualizar la suspensión de la suscripción:', error);
+                    sendJson(response, 500, { error: 'No se pudo actualizar la suscripción.' });
+                }
+            }
+            return;
+        }
+        if (subscriptionAction) {
+            sendJson(response, 400, { error: 'No combines una acción de suspensión con la asignación de un plan.' });
+            return;
+        }
+
+        if (!input || typeof input.plan !== 'string'
+            || (!subscriptionPlanMonths.has(input.plan) && input.plan !== 'Personalizado')) {
+            sendJson(response, 400, { error: 'Selecciona un plan válido o una vigencia personalizada.' });
+            return;
+        }
+        const hasCustomDays = input.dias !== undefined;
+        const hasCustomExpiry = input.vence !== undefined;
+        const isCustomPlan = input.plan === 'Personalizado';
+        const hasValidCustomDays = Number.isSafeInteger(input.dias) && input.dias > 0;
+        const customExpiry = hasCustomExpiry && typeof input.vence === 'string'
+            ? Date.parse(input.vence)
+            : NaN;
+        if ((isCustomPlan && (hasCustomDays === hasCustomExpiry
+                || (hasCustomDays && !hasValidCustomDays)))
+            || (!isCustomPlan && (hasCustomDays || hasCustomExpiry))) {
+            sendJson(response, 400, {
+                error: 'Para una vigencia personalizada, indica solo una cantidad de días o una fecha futura.'
+            });
+            return;
+        }
+        if (hasCustomExpiry
+            && (!Number.isFinite(customExpiry) || customExpiry <= Date.now())) {
+            sendJson(response, 400, { error: 'La fecha de vencimiento debe ser válida y futura.' });
+            return;
+        }
+        if (hasCustomDays) {
+            const customExpiryFromDays = Date.now() + input.dias * 24 * 60 * 60 * 1000;
+            if (!Number.isFinite(customExpiryFromDays)
+                || !Number.isFinite(new Date(customExpiryFromDays).getTime())) {
+                sendJson(response, 400, { error: 'La cantidad de días está fuera del rango permitido.' });
+                return;
+            }
         }
         try {
             const user = await updateData(data => {
@@ -1568,25 +1695,64 @@ async function handleRequest(request, response) {
                     throw error;
                 }
                 const now = new Date();
-                const existingExpiry = found.suscripcion
-                    ? Date.parse(found.suscripcion.vence)
-                    : NaN;
-                const startsAt = Number.isFinite(existingExpiry) && existingExpiry > now.getTime()
-                    ? new Date(existingExpiry)
-                    : now;
-                found.suscripcion = {
+                const currentSubscription = found.suscripcion;
+                const samePlanRenewal = !isCustomPlan
+                    && currentSubscription
+                    && !currentSubscription.esPrueba
+                    && currentSubscription.plan === input.plan;
+                const isSuspended = currentSubscription && currentSubscription.suspendida === true;
+                let startsAt = now;
+                let expiresAt;
+                if (hasCustomDays) {
+                    expiresAt = new Date(now.getTime() + input.dias * 24 * 60 * 60 * 1000);
+                } else if (hasCustomExpiry) {
+                    expiresAt = new Date(customExpiry);
+                } else if (isSuspended && samePlanRenewal) {
+                    const renewedUntil = addCalendarMonths(
+                        now,
+                        subscriptionPlanMonths.get(input.plan)
+                    );
+                    expiresAt = new Date(
+                        now.getTime()
+                        + currentSubscription.milisegundosRestantes
+                        + renewedUntil.getTime()
+                        - now.getTime()
+                    );
+                } else {
+                    const existingExpiry = currentSubscription
+                        ? Date.parse(currentSubscription.vence)
+                        : NaN;
+                    if (!isSuspended && samePlanRenewal
+                        && Number.isFinite(existingExpiry) && existingExpiry > now.getTime()) {
+                        startsAt = new Date(existingExpiry);
+                    }
+                    expiresAt = addCalendarMonths(startsAt, subscriptionPlanMonths.get(input.plan));
+                }
+                if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= now) {
+                    const error = new Error('La fecha de vencimiento calculada no es válida.');
+                    error.statusCode = 400;
+                    throw error;
+                }
+                const newSubscription = {
                     plan: input.plan,
                     inicio: startsAt.toISOString(),
-                    vence: addCalendarMonths(startsAt, subscriptionPlanMonths.get(input.plan)).toISOString(),
+                    vence: expiresAt.toISOString(),
                     esPrueba: false
                 };
+                if (hasCustomDays) newSubscription.diasAsignados = input.dias;
+                if (isSuspended) {
+                    newSubscription.suspendida = true;
+                    newSubscription.suspendidaEn = now.toISOString();
+                    newSubscription.milisegundosRestantes = expiresAt.getTime() - now.getTime();
+                }
+                found.suscripcion = newSubscription;
                 data.suscripcionesUsuarios[found.id] = found.suscripcion;
                 return found;
             });
             await revokeUserSessions(user);
             sendJson(response, 200, { ok: true, usuario: publicUser(user) });
         } catch (error) {
-            if ([400, 404].includes(error.statusCode)) {
+            if ([400, 404, 409].includes(error.statusCode)) {
                 sendJson(response, error.statusCode, { error: error.message });
             } else {
                 console.error('No se pudo asignar la suscripción:', error);

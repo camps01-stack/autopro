@@ -30,11 +30,11 @@ Abre `http://localhost:3000`. El servidor local escucha solo en la computadora a
 
 Abre `http://localhost:3000/admin.html`. Si todavía no hay una cuenta administradora, el panel permite crear la primera.
 
-- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios, sus roles y suscripciones de 1, 3, 6 o 12 meses; gestionar tickets desde la bandeja independiente de soporte; e importar y exportar respaldos.
+- **Administrador:** puede publicar, editar y eliminar publicaciones; crear cuentas de los tres tipos; administrar usuarios, sus roles y suscripciones de 1, 3, 6 o 12 meses, suspender planes y definir vigencias personalizadas en días o por fecha; gestionar tickets desde la bandeja independiente de soporte; e importar y exportar respaldos.
 - **Colaborador:** puede publicar contenido nuevo, crear cuentas Técnico y responder tickets desde la bandeja independiente. No puede editar ni eliminar publicaciones, administrar cuentas existentes ni usar respaldos.
 - **Técnico:** consulta la biblioteca y puede crear y responder sus propios tickets de soporte.
 
-Las cuentas Técnico nuevas, ya sean de registro público o creadas desde el panel, reciben 1 día de prueba. Los planes se calculan por meses calendario; una renovación anticipada se suma al vencimiento vigente. El Administrador asigna o renueva los planes. Las cuentas antiguas sin suscripción conservan acceso hasta que se les asigne su primer plan.
+Las cuentas Técnico nuevas, ya sean de registro público o creadas desde el panel, reciben 1 día de prueba. Los planes se calculan por meses calendario; renovar el mismo plan suma tiempo al vencimiento vigente, mientras cambiar a otro plan comienza hoy sin sumar el plan anterior. Al suspender un plan se bloquea el acceso y se pausa el contador; al reactivarlo se conservan los días restantes. El Administrador también puede asignar una cantidad personalizada de días o elegir una fecha de vencimiento. Las cuentas antiguas sin suscripción conservan acceso hasta que se les asigne su primer plan.
 
 Las respuestas de Administradores y Colaboradores se muestran como **Soporte Técnico**, sin exponer sus nombres personales.
 En la bandeja, Administradores y Colaboradores pueden marcar cada consulta como vista o pendiente; el contador indica las consultas sin revisar y un nuevo mensaje de un Técnico vuelve a marcar el ticket como pendiente. Los Técnicos también pueden marcar las respuestas como leídas/recibidas; las nuevas respuestas aparecen en el contador del botón de soporte.

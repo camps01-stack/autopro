@@ -34,7 +34,9 @@ async function requestJson(url, options = {}) {
     const response = await fetch(url, options);
     const result = await response.json();
     if (!response.ok) {
-        throw new Error(result.error || 'No se pudo completar la operación.');
+        const error = new Error(result.error || 'No se pudo completar la operación.');
+        error.status = response.status;
+        throw error;
     }
     return result;
 }
@@ -60,14 +62,22 @@ async function showLibrary(user) {
         try {
             await loadSupportTickets();
         } catch (error) {
-            showSupportAlert(error.message);
+            if ([401, 403].includes(error.status)) {
+                lockSubscriptionAccess(error.message);
+            } else {
+                showSupportAlert(error.message);
+            }
         }
         supportPollInterval = window.setInterval(async () => {
             if (supportDialog.open) return;
             try {
                 await loadSupportTickets();
             } catch (error) {
-                showSupportAlert(error.message);
+                if ([401, 403].includes(error.status)) {
+                    lockSubscriptionAccess(error.message);
+                } else {
+                    showSupportAlert(error.message);
+                }
             }
         }, 30000);
     }
@@ -79,7 +89,7 @@ function stopSubscriptionTicker() {
     subscriptionTicker = null;
 }
 
-function lockExpiredSubscription() {
+function lockSubscriptionAccess(message) {
     stopSubscriptionTicker();
     allPublications = [];
     libraryPublications.replaceChildren();
@@ -92,7 +102,13 @@ function lockExpiredSubscription() {
         supportPollInterval = null;
     }
     if (supportDialog.open) supportDialog.close();
-    showAlert(loginAlert, 'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.');
+    showAlert(loginAlert, message);
+}
+
+function lockExpiredSubscription() {
+    lockSubscriptionAccess(
+        'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.'
+    );
 }
 
 function renderSubscriptionStatus(user) {
@@ -106,6 +122,12 @@ function renderSubscriptionStatus(user) {
 
     const updateStatus = () => {
         const expiresAt = Date.parse(subscription.vence);
+        if (subscription.suspendida === true) {
+            lockSubscriptionAccess(
+                'Tu suscripción está suspendida. Comunícate con el Administrador para reactivarla.'
+            );
+            return;
+        }
         if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
             subscriptionStatus.className = 'hidden';
             lockExpiredSubscription();

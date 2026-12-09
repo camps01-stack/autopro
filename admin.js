@@ -482,6 +482,12 @@ async function loadPublications() {
     renderAdminPublicationFolders(publications, publicationsList);
 }
 
+function localDateInputValue(date) {
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+}
+
 async function loadUsers() {
     const users = await requestJson('/api/admin/usuarios');
     usersList.replaceChildren();
@@ -502,20 +508,28 @@ async function loadUsers() {
         information.append(name, status, document.createElement('br'), email);
         if (user.rol === 'Técnico') {
             const subscriptionStatus = document.createElement('p');
-            subscriptionStatus.className = `mt-1 text-xs font-semibold ${
-                !user.suscripcion || Date.parse(user.suscripcion.vence) <= Date.now()
-                    ? 'text-amber-700'
-                    : 'text-slate-600'
-            }`;
+            subscriptionStatus.className = 'mt-1 text-xs font-semibold text-slate-600';
             if (!user.suscripcion) {
                 subscriptionStatus.textContent = 'Acceso activo sin plan asignado';
             } else {
                 const expiresAt = Date.parse(user.suscripcion.vence);
-                if (!Number.isFinite(expiresAt)) {
+                if (!Number.isFinite(expiresAt)
+                    || (user.suscripcion.suspendida === true
+                        && (!Number.isSafeInteger(user.suscripcion.milisegundosRestantes)
+                            || user.suscripcion.milisegundosRestantes <= 0))) {
                     subscriptionStatus.textContent = 'Suscripción no válida';
                     subscriptionStatus.className = 'mt-1 text-xs font-semibold text-red-700';
+                } else if (user.suscripcion.suspendida === true) {
+                    const daysRemaining = Math.ceil(
+                        user.suscripcion.milisegundosRestantes / (24 * 60 * 60 * 1000)
+                    );
+                    subscriptionStatus.textContent = `Plan ${user.suscripcion.plan} suspendido · conserva ${daysRemaining} ${
+                        daysRemaining === 1 ? 'día' : 'días'
+                    }`;
+                    subscriptionStatus.className = 'mt-1 text-xs font-semibold text-violet-700';
                 } else if (expiresAt <= Date.now()) {
                     subscriptionStatus.textContent = `Vencida el ${new Date(expiresAt).toLocaleDateString('es-MX')}`;
+                    subscriptionStatus.className = 'mt-1 text-xs font-semibold text-amber-700';
                 } else {
                     const daysRemaining = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
                     const planName = user.suscripcion.esPrueba
@@ -600,24 +614,117 @@ async function loadUsers() {
                 ['1 mes', '1 mes'],
                 ['3 meses', '3 meses'],
                 ['6 meses', '6 meses'],
-                ['1 año', '1 año']
+                ['1 año', '1 año'],
+                ['Personalizado', 'Personalizado']
             ].forEach(([value, label]) => {
                 const option = document.createElement('option');
                 option.value = value;
                 option.textContent = label;
                 planSelect.appendChild(option);
             });
+            if (user.suscripcion
+                && Array.from(planSelect.options).some(option => option.value === user.suscripcion.plan)) {
+                planSelect.value = user.suscripcion.plan;
+            }
+
+            const customOptions = document.createElement('div');
+            customOptions.className = `flex flex-wrap gap-2${planSelect.value === 'Personalizado' ? '' : ' hidden'}`;
+            const customMode = document.createElement('select');
+            customMode.className = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700';
+            customMode.setAttribute('aria-label', `Tipo de vigencia personalizada para ${user.nombre}`);
+            [
+                ['dias', 'Cantidad de días'],
+                ['fecha', 'Fecha de vencimiento']
+            ].forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                customMode.appendChild(option);
+            });
+            const customDays = document.createElement('input');
+            customDays.type = 'number';
+            customDays.min = '1';
+            customDays.step = '1';
+            customDays.value = user.suscripcion
+                && user.suscripcion.plan === 'Personalizado'
+                && Number.isSafeInteger(user.suscripcion.diasAsignados)
+                ? String(user.suscripcion.diasAsignados)
+                : '30';
+            customDays.placeholder = 'Días';
+            customDays.className = 'w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700';
+            customDays.setAttribute('aria-label', `Cantidad de días para ${user.nombre}`);
+            const customExpiry = document.createElement('input');
+            customExpiry.type = 'date';
+            customExpiry.className = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700';
+            customExpiry.setAttribute('aria-label', `Fecha de vencimiento para ${user.nombre}`);
+            customExpiry.min = localDateInputValue(new Date());
+            if (user.suscripcion
+                && user.suscripcion.plan === 'Personalizado'
+                && !Number.isSafeInteger(user.suscripcion.diasAsignados)) {
+                customMode.value = 'fecha';
+                const currentExpiry = Date.parse(user.suscripcion.vence);
+                if (Number.isFinite(currentExpiry)) {
+                    const currentDate = localDateInputValue(new Date(currentExpiry));
+                    if (currentDate >= customExpiry.min) customExpiry.value = currentDate;
+                }
+                customDays.classList.add('hidden');
+            }
+            customExpiry.classList.add('hidden');
+            if (customMode.value === 'fecha') customExpiry.classList.remove('hidden');
+            customMode.addEventListener('change', () => {
+                customDays.classList.toggle('hidden', customMode.value !== 'dias');
+                customExpiry.classList.toggle('hidden', customMode.value !== 'fecha');
+            });
+            customOptions.append(customMode, customDays, customExpiry);
+            planSelect.addEventListener('change', () => {
+                customOptions.classList.toggle('hidden', planSelect.value !== 'Personalizado');
+            });
+
             const assignPlan = document.createElement('button');
             assignPlan.type = 'button';
             assignPlan.className = 'rounded-lg bg-lime-100 px-3 py-2 text-xs font-semibold text-lime-900 hover:bg-lime-200';
-            assignPlan.textContent = user.suscripcion ? 'Asignar/renovar' : 'Asignar plan';
+            assignPlan.textContent = user.suscripcion ? 'Guardar plan' : 'Asignar plan';
             assignPlan.addEventListener('click', async () => {
-                const expiry = user.suscripcion ? Date.parse(user.suscripcion.vence) : NaN;
-                const extendsCurrentPlan = Number.isFinite(expiry) && expiry > Date.now();
-                const renewalNote = extendsCurrentPlan
-                    ? ' El nuevo período comenzará al vencer el plan actual.'
-                    : ' El plan comenzará hoy.';
-                if (!window.confirm(`¿Asignar ${planSelect.value} a ${user.nombre}?${renewalNote}`)) return;
+                const payload = { plan: planSelect.value };
+                let renewalNote = '';
+                if (planSelect.value === 'Personalizado') {
+                    if (customMode.value === 'dias') {
+                        const days = Number(customDays.value);
+                        if (!Number.isSafeInteger(days) || days < 1) {
+                            showAlert('Indica una cantidad válida de días (mínimo 1).');
+                            return;
+                        }
+                        payload.dias = days;
+                        renewalNote = ` Se aplicarán ${days} días desde hoy y reemplazarán la vigencia anterior.`;
+                    } else {
+                        if (!customExpiry.value) {
+                            showAlert('Selecciona una fecha de vencimiento.');
+                            return;
+                        }
+                        const expiresAt = new Date(`${customExpiry.value}T23:59:59.999`);
+                        if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) {
+                            showAlert('La fecha de vencimiento debe ser hoy o una fecha futura.');
+                            return;
+                        }
+                        payload.vence = expiresAt.toISOString();
+                        renewalNote = ` Se aplicará la fecha seleccionada (${expiresAt.toLocaleDateString('es-MX')}) y reemplazará la vigencia anterior.`;
+                    }
+                } else {
+                    const expiry = user.suscripcion ? Date.parse(user.suscripcion.vence) : NaN;
+                    const samePlan = user.suscripcion
+                        && user.suscripcion.plan === planSelect.value
+                        && !user.suscripcion.esPrueba;
+                    const extendsCurrentPlan = samePlan
+                        && (user.suscripcion.suspendida === true
+                            || (Number.isFinite(expiry) && expiry > Date.now()));
+                    renewalNote = extendsCurrentPlan
+                        ? ' Se agregará al vencimiento vigente.'
+                        : ' Empezará hoy y no se sumará al plan anterior.';
+                }
+                if (user.suscripcion && user.suscripcion.suspendida === true) {
+                    renewalNote += ' El plan seguirá suspendido hasta que lo reactives.';
+                }
+                if (!window.confirm(`¿Guardar ${planSelect.value} para ${user.nombre}?${renewalNote}`)) return;
                 assignPlan.disabled = true;
                 try {
                     const result = await requestJson(
@@ -625,11 +732,14 @@ async function loadUsers() {
                         {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ plan: planSelect.value })
+                            body: JSON.stringify(payload)
                         }
                     );
                     const expiresAt = new Date(result.usuario.suscripcion.vence).toLocaleDateString('es-MX');
-                    showAlert(`Plan ${result.usuario.suscripcion.plan} asignado a ${user.nombre}. Vence el ${expiresAt}.`, 'success');
+                    const suspendedMessage = result.usuario.suscripcion.suspendida
+                        ? ' El plan permanece suspendido.'
+                        : '';
+                    showAlert(`Plan ${result.usuario.suscripcion.plan} actualizado para ${user.nombre}. Vence el ${expiresAt}.${suspendedMessage}`, 'success');
                     await loadUsers();
                 } catch (error) {
                     showAlert(error.message);
@@ -637,7 +747,50 @@ async function loadUsers() {
                     assignPlan.disabled = false;
                 }
             });
-            actions.append(planSelect, assignPlan);
+            actions.append(planSelect, customOptions, assignPlan);
+
+            const subscription = user.suscripcion;
+            const expiry = subscription ? Date.parse(subscription.vence) : NaN;
+            if (subscription && (subscription.suspendida === true
+                || (Number.isFinite(expiry) && expiry > Date.now()))) {
+                const isSuspended = subscription.suspendida === true;
+                const suspensionButton = document.createElement('button');
+                suspensionButton.type = 'button';
+                suspensionButton.className = `rounded-lg px-3 py-2 text-xs font-semibold ${
+                    isSuspended
+                        ? 'bg-violet-100 text-violet-900 hover:bg-violet-200'
+                        : 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                }`;
+                suspensionButton.textContent = isSuspended ? 'Reactivar plan' : 'Suspender plan';
+                suspensionButton.addEventListener('click', async () => {
+                    const action = isSuspended ? 'resume' : 'suspend';
+                    const confirmation = isSuspended
+                        ? `¿Reactivar el plan de ${user.nombre}? Se conservarán los días restantes.`
+                        : `¿Suspender el plan de ${user.nombre}? Se bloqueará el acceso y se pausará el contador.`;
+                    if (!window.confirm(confirmation)) return;
+                    suspensionButton.disabled = true;
+                    try {
+                        await requestJson(
+                            `/api/admin/usuarios/${encodeURIComponent(user.id)}/suscripcion`,
+                            {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action })
+                            }
+                        );
+                        showAlert(
+                            isSuspended ? 'Plan reactivado; conserva los días restantes.' : 'Plan suspendido; se conservaron los días restantes.',
+                            'success'
+                        );
+                        await loadUsers();
+                    } catch (error) {
+                        showAlert(error.message);
+                    } finally {
+                        suspensionButton.disabled = false;
+                    }
+                });
+                actions.appendChild(suspensionButton);
+            }
         }
         row.append(information, actions);
         usersList.appendChild(row);
