@@ -41,6 +41,7 @@ const subscriptionPlanMonths = new Map([
     ['1 año', 12]
 ]);
 const trialDurationMs = 24 * 60 * 60 * 1000;
+const basicUserSessionLimit = 2;
 const scrypt = promisify(scryptCallback);
 const sessions = new Map();
 const sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -650,22 +651,49 @@ async function createUser(userInput, firstAdmin = false) {
 async function startSession(response, user) {
     const token = randomBytes(32).toString('hex');
     const expiresAt = Date.now() + sessionDurationMs;
+    const isBasicUser = normalizeAccountRole(user.rol) === 'Técnico';
     if (vercelDeployment) {
         const tokenHash = createHash('sha256').update(token).digest('hex');
-        await supabaseRequest('/rest/v1/autopro_sesiones', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-            body: JSON.stringify({
-                token_hash: tokenHash,
-                user_id: user.id,
-                user_data: publicUser(user),
-                expires_at: new Date(expiresAt).toISOString()
-            })
-        });
+        const sessionData = {
+            token_hash: tokenHash,
+            user_id: user.id,
+            user_data: publicUser(user),
+            expires_at: new Date(expiresAt).toISOString()
+        };
+        if (isBasicUser) {
+            const created = await supabaseRequest('/rest/v1/rpc/create_autopro_session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    p_token_hash: sessionData.token_hash,
+                    p_user_id: sessionData.user_id,
+                    p_user_data: sessionData.user_data,
+                    p_expires_at: sessionData.expires_at
+                })
+            });
+            if (created !== true) return false;
+        } else {
+            await supabaseRequest('/rest/v1/autopro_sesiones', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+                body: JSON.stringify(sessionData)
+            });
+        }
     } else {
+        const now = Date.now();
+        let activeUserSessions = 0;
+        for (const [sessionToken, session] of sessions) {
+            if (session.expiresAt <= now) {
+                sessions.delete(sessionToken);
+            } else if (isBasicUser && session.user.id === user.id) {
+                activeUserSessions += 1;
+            }
+        }
+        if (isBasicUser && activeUserSessions >= basicUserSessionLimit) return false;
         sessions.set(token, { user, expiresAt });
     }
     setSessionCookie(response, token, sessionDurationMs / 1000);
+    return true;
 }
 
 async function deleteSession(session) {
@@ -2471,7 +2499,13 @@ async function handleRequest(request, response) {
                 return;
             }
             if (!requireActiveSubscription(user, response)) return;
-            await startSession(response, user);
+            const sessionStarted = await startSession(response, user);
+            if (!sessionStarted) {
+                sendJson(response, 409, {
+                    error: 'Esta cuenta ya tiene dos dispositivos conectados. Cierra sesión en uno de ellos antes de iniciar en otro.'
+                });
+                return;
+            }
             sendJson(response, 200, { usuario: publicUser(user) });
         } catch (error) {
             console.error('No se pudo validar el inicio de sesión:', error);

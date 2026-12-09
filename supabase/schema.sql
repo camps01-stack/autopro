@@ -87,6 +87,9 @@ create table if not exists public.autopro_sesiones (
 create index if not exists autopro_sesiones_expires_at_idx
 on public.autopro_sesiones (expires_at);
 
+create index if not exists autopro_sesiones_user_id_expires_at_idx
+on public.autopro_sesiones (user_id, expires_at);
+
 alter table public.autopro_app_state enable row level security;
 alter table public.autopro_publicaciones enable row level security;
 alter table public.autopro_usuarios enable row level security;
@@ -100,6 +103,49 @@ grant select, insert, update, delete on public.autopro_app_state to service_role
 grant select, insert, update, delete on public.autopro_publicaciones to service_role;
 grant select, insert, update, delete on public.autopro_usuarios to service_role;
 grant select, insert, delete on public.autopro_sesiones to service_role;
+
+create or replace function public.create_autopro_session(
+    p_token_hash text,
+    p_user_id uuid,
+    p_user_data jsonb,
+    p_expires_at timestamptz
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    active_sessions integer;
+begin
+    perform pg_advisory_xact_lock(
+        hashtextextended('autopro_sesiones:' || p_user_id::text, 0)
+    );
+
+    delete from public.autopro_sesiones
+    where user_id = p_user_id
+        and expires_at <= now();
+
+    select count(*) into active_sessions
+    from public.autopro_sesiones
+    where user_id = p_user_id
+        and expires_at > now();
+
+    if active_sessions >= 2 then
+        return false;
+    end if;
+
+    insert into public.autopro_sesiones (token_hash, user_id, user_data, expires_at)
+    values (p_token_hash, p_user_id, p_user_data, p_expires_at);
+
+    return true;
+end;
+$$;
+
+revoke all on function public.create_autopro_session(text, uuid, jsonb, timestamptz)
+from public, anon, authenticated;
+grant execute on function public.create_autopro_session(text, uuid, jsonb, timestamptz)
+to service_role;
 
 create or replace function public.save_autopro_state(p_state jsonb)
 returns void
