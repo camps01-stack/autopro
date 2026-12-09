@@ -13,11 +13,13 @@ const supportOpen = document.getElementById('support-open');
 const supportDialog = document.getElementById('support-dialog');
 const supportClose = document.getElementById('support-close');
 const supportReplyCount = document.getElementById('support-reply-count');
+const subscriptionStatus = document.getElementById('subscription-status');
 const supportForm = document.getElementById('support-form');
 const supportTickets = document.getElementById('support-tickets');
 let allPublications = [];
 let brandOpenCounts = new Map();
 let supportPollInterval = null;
+let subscriptionTicker = null;
 
 function showAlert(container, message, type = 'error') {
     container.textContent = message;
@@ -45,6 +47,7 @@ async function showLibrary(user) {
         `Hola, ${user.nombre}. Aquí puedes consultar la información publicada en Autopro.`;
     authPanel.classList.add('hidden');
     libraryPanel.classList.remove('hidden');
+    renderSubscriptionStatus(result.usuario || user);
     filterPublications();
     const isTechnician = user.rol === 'Técnico';
     supportOpen.classList.toggle('hidden', !isTechnician);
@@ -67,6 +70,66 @@ async function showLibrary(user) {
                 showSupportAlert(error.message);
             }
         }, 30000);
+    }
+}
+
+function stopSubscriptionTicker() {
+    if (!subscriptionTicker) return;
+    window.clearInterval(subscriptionTicker);
+    subscriptionTicker = null;
+}
+
+function lockExpiredSubscription() {
+    stopSubscriptionTicker();
+    allPublications = [];
+    libraryPublications.replaceChildren();
+    libraryPanel.classList.add('hidden');
+    authPanel.classList.remove('hidden');
+    supportOpen.classList.add('hidden');
+    supportOpen.classList.remove('inline-flex');
+    if (supportPollInterval) {
+        window.clearInterval(supportPollInterval);
+        supportPollInterval = null;
+    }
+    if (supportDialog.open) supportDialog.close();
+    showAlert(loginAlert, 'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.');
+}
+
+function renderSubscriptionStatus(user) {
+    stopSubscriptionTicker();
+    const subscription = user && user.suscripcion;
+    if (!subscription) {
+        subscriptionStatus.className = 'hidden';
+        subscriptionStatus.textContent = '';
+        return;
+    }
+
+    const updateStatus = () => {
+        const expiresAt = Date.parse(subscription.vence);
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+            subscriptionStatus.className = 'hidden';
+            lockExpiredSubscription();
+            return;
+        }
+        const daysRemaining = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+        const expiresText = new Date(expiresAt).toLocaleDateString('es-MX');
+        const planName = subscription.esPrueba ? 'Prueba gratuita de 1 día' : `Plan ${subscription.plan}`;
+        const renewalNotice = daysRemaining <= 3
+            ? ' Tu plan vence pronto; comunícate con el Administrador para renovarlo.'
+            : '';
+        subscriptionStatus.className = `mb-4 rounded-xl border p-4 text-sm font-semibold ${
+            daysRemaining <= 3
+                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                : 'border-slate-200 bg-white text-slate-700'
+        }`;
+        subscriptionStatus.textContent = `${planName}: quedan ${daysRemaining} ${
+            daysRemaining === 1 ? 'día' : 'días'
+        }. Vence el ${expiresText}.${renewalNotice}`;
+    };
+
+    updateStatus();
+    if (!subscriptionTicker) {
+        subscriptionTicker = window.setInterval(updateStatus, 60000);
     }
 }
 
@@ -596,7 +659,7 @@ signupForm.addEventListener('submit', async event => {
         });
         signupForm.reset();
         document.getElementById('login-email').value = email;
-        showAlert(signupAlert, 'Cuenta creada. Ahora inicia sesión para entrar a la biblioteca.', 'success');
+        showAlert(signupAlert, 'Cuenta creada con 1 día de prueba gratis. Ahora inicia sesión para entrar a la biblioteca.', 'success');
         document.getElementById('login-password').focus();
     } catch (error) {
         showAlert(signupAlert, error.message);
@@ -669,6 +732,9 @@ document.getElementById('logout-button').addEventListener('click', async event =
         librarySearch.value = '';
         libraryPublications.replaceChildren();
         supportTickets.replaceChildren();
+        stopSubscriptionTicker();
+        subscriptionStatus.className = 'hidden';
+        subscriptionStatus.textContent = '';
         if (supportPollInterval) {
             window.clearInterval(supportPollInterval);
             supportPollInterval = null;

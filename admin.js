@@ -500,6 +500,34 @@ async function loadUsers() {
         status.className = `ml-2 text-xs font-semibold ${user.activo === false ? 'text-red-700' : 'text-emerald-700'}`;
         status.textContent = user.activo === false ? 'Suspendida' : 'Activa';
         information.append(name, status, document.createElement('br'), email);
+        if (user.rol === 'Técnico') {
+            const subscriptionStatus = document.createElement('p');
+            subscriptionStatus.className = `mt-1 text-xs font-semibold ${
+                !user.suscripcion || Date.parse(user.suscripcion.vence) <= Date.now()
+                    ? 'text-amber-700'
+                    : 'text-slate-600'
+            }`;
+            if (!user.suscripcion) {
+                subscriptionStatus.textContent = 'Acceso activo sin plan asignado';
+            } else {
+                const expiresAt = Date.parse(user.suscripcion.vence);
+                if (!Number.isFinite(expiresAt)) {
+                    subscriptionStatus.textContent = 'Suscripción no válida';
+                    subscriptionStatus.className = 'mt-1 text-xs font-semibold text-red-700';
+                } else if (expiresAt <= Date.now()) {
+                    subscriptionStatus.textContent = `Vencida el ${new Date(expiresAt).toLocaleDateString('es-MX')}`;
+                } else {
+                    const daysRemaining = Math.ceil((expiresAt - Date.now()) / (24 * 60 * 60 * 1000));
+                    const planName = user.suscripcion.esPrueba
+                        ? 'Prueba gratuita'
+                        : `Plan ${user.suscripcion.plan}`;
+                    subscriptionStatus.textContent = `${planName}: ${daysRemaining} ${
+                        daysRemaining === 1 ? 'día' : 'días'
+                    } restantes · vence ${new Date(expiresAt).toLocaleDateString('es-MX')}`;
+                }
+            }
+            information.appendChild(subscriptionStatus);
+        }
 
         const actions = document.createElement('div');
         actions.className = 'flex flex-wrap gap-2';
@@ -563,6 +591,53 @@ async function loadUsers() {
             selfLabel.className = 'text-xs text-slate-500';
             selfLabel.textContent = 'Tu cuenta';
             actions.appendChild(selfLabel);
+        }
+        if (currentRole === 'Administrador' && user.rol === 'Técnico') {
+            const planSelect = document.createElement('select');
+            planSelect.className = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700';
+            planSelect.setAttribute('aria-label', `Plan de suscripción para ${user.nombre}`);
+            [
+                ['1 mes', '1 mes'],
+                ['3 meses', '3 meses'],
+                ['6 meses', '6 meses'],
+                ['1 año', '1 año']
+            ].forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                planSelect.appendChild(option);
+            });
+            const assignPlan = document.createElement('button');
+            assignPlan.type = 'button';
+            assignPlan.className = 'rounded-lg bg-lime-100 px-3 py-2 text-xs font-semibold text-lime-900 hover:bg-lime-200';
+            assignPlan.textContent = user.suscripcion ? 'Asignar/renovar' : 'Asignar plan';
+            assignPlan.addEventListener('click', async () => {
+                const expiry = user.suscripcion ? Date.parse(user.suscripcion.vence) : NaN;
+                const extendsCurrentPlan = Number.isFinite(expiry) && expiry > Date.now();
+                const renewalNote = extendsCurrentPlan
+                    ? ' El nuevo período comenzará al vencer el plan actual.'
+                    : ' El plan comenzará hoy.';
+                if (!window.confirm(`¿Asignar ${planSelect.value} a ${user.nombre}?${renewalNote}`)) return;
+                assignPlan.disabled = true;
+                try {
+                    const result = await requestJson(
+                        `/api/admin/usuarios/${encodeURIComponent(user.id)}/suscripcion`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ plan: planSelect.value })
+                        }
+                    );
+                    const expiresAt = new Date(result.usuario.suscripcion.vence).toLocaleDateString('es-MX');
+                    showAlert(`Plan ${result.usuario.suscripcion.plan} asignado a ${user.nombre}. Vence el ${expiresAt}.`, 'success');
+                    await loadUsers();
+                } catch (error) {
+                    showAlert(error.message);
+                } finally {
+                    assignPlan.disabled = false;
+                }
+            });
+            actions.append(planSelect, assignPlan);
         }
         row.append(information, actions);
         usersList.appendChild(row);
@@ -735,8 +810,8 @@ async function openDashboard(user) {
     document.getElementById('user-management-panel').classList.toggle('hidden', !isAdmin);
     document.getElementById('backup-panel').classList.toggle('hidden', !isAdmin);
     document.getElementById('user-creation-description').textContent = isAdmin
-        ? 'Crea cuentas técnicas, colaboradoras o administradoras.'
-        : 'Como colaborador puedes crear cuentas técnicas.';
+        ? 'Crea cuentas técnicas, colaboradoras o administradoras. Cada cuenta Técnico nueva recibe 1 día de prueba.'
+        : 'Como colaborador puedes crear cuentas técnicas; cada cuenta nueva recibe 1 día de prueba.';
     Array.from(document.getElementById('usuario-admin-rol').options).forEach(option => {
         option.hidden = !isAdmin && option.value !== 'Técnico';
     });
@@ -836,7 +911,9 @@ document.getElementById('form-usuario-admin').addEventListener('submit', async e
             })
         });
         form.reset();
-        showAlert(`Cuenta ${result.usuario.rol} creada para ${result.usuario.nombre}.`, 'success');
+        showAlert(result.usuario.rol === 'Técnico'
+            ? `Cuenta Técnico creada para ${result.usuario.nombre} con 1 día de prueba gratis.`
+            : `Cuenta ${result.usuario.rol} creada para ${result.usuario.nombre}.`, 'success');
         await loadUsers();
     } catch (error) {
         showAlert(error.message);

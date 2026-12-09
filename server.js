@@ -34,6 +34,13 @@ const port = Number(process.env.PORT) || 3000;
 const accountRoles = ['Administrador', 'Técnico', 'Colaborador'];
 const supportTopics = ['Duda', 'Mejora', 'Búsqueda'];
 const supportReplyRole = 'Soporte Técnico';
+const subscriptionPlanMonths = new Map([
+    ['1 mes', 1],
+    ['3 meses', 3],
+    ['6 meses', 6],
+    ['1 año', 12]
+]);
+const trialDurationMs = 24 * 60 * 60 * 1000;
 const scrypt = promisify(scryptCallback);
 const sessions = new Map();
 const sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -314,7 +321,11 @@ async function readDataFromSupabase() {
             activo: user.activo !== false,
             passwordSalt: user.password_salt,
             passwordHash: user.password_hash,
-            fechaRegistro: user.created_at
+            fechaRegistro: user.created_at,
+            suscripcion: statePayload.suscripcionesUsuarios
+                && statePayload.suscripcionesUsuarios[user.id]
+                ? statePayload.suscripcionesUsuarios[user.id]
+                : null
         })),
         publicaciones: publications.map(item => ({
             id: item.id,
@@ -378,8 +389,65 @@ function publicUser(user) {
         email: user.email,
         rol: normalizeAccountRole(user.rol),
         activo: user.activo !== false,
-        fechaRegistro: user.fechaRegistro
+        fechaRegistro: user.fechaRegistro,
+        suscripcion: user.suscripcion || null
     };
+}
+
+function validSubscription(subscription) {
+    if (!subscription || typeof subscription !== 'object' || Array.isArray(subscription)
+        || typeof subscription.plan !== 'string'
+        || typeof subscription.inicio !== 'string' || typeof subscription.vence !== 'string'
+        || typeof subscription.esPrueba !== 'boolean') {
+        return false;
+    }
+    const startsAt = Date.parse(subscription.inicio);
+    const expiresAt = Date.parse(subscription.vence);
+    if (!Number.isFinite(startsAt) || !Number.isFinite(expiresAt) || expiresAt <= startsAt) {
+        return false;
+    }
+    return subscription.plan === 'Prueba'
+        ? subscription.esPrueba
+        : subscriptionPlanMonths.has(subscription.plan) && !subscription.esPrueba;
+}
+
+function createTrialSubscription(start = new Date()) {
+    return {
+        plan: 'Prueba',
+        inicio: start.toISOString(),
+        vence: new Date(start.getTime() + trialDurationMs).toISOString(),
+        esPrueba: true
+    };
+}
+
+function addCalendarMonths(date, months) {
+    const result = new Date(date.getTime());
+    const originalDay = result.getUTCDate();
+    result.setUTCDate(1);
+    result.setUTCMonth(result.getUTCMonth() + months);
+    const lastDay = new Date(Date.UTC(
+        result.getUTCFullYear(),
+        result.getUTCMonth() + 1,
+        0
+    )).getUTCDate();
+    result.setUTCDate(Math.min(originalDay, lastDay));
+    return result;
+}
+
+function hasActiveSubscription(user) {
+    if (!user || normalizeAccountRole(user.rol) !== 'Técnico'
+        || user.suscripcion === undefined || user.suscripcion === null) {
+        return true;
+    }
+    return validSubscription(user.suscripcion) && Date.parse(user.suscripcion.vence) > Date.now();
+}
+
+function requireActiveSubscription(user, response) {
+    if (hasActiveSubscription(user)) return true;
+    sendJson(response, 403, {
+        error: 'Tu período de prueba o suscripción venció. Comunícate con el Administrador para renovar tu plan.'
+    });
+    return false;
 }
 
 function normalizeAccountRole(role) {
@@ -387,11 +455,30 @@ function normalizeAccountRole(role) {
 }
 
 function normalizeStoredRoles(data) {
+    if (data.suscripcionesUsuarios === undefined) data.suscripcionesUsuarios = {};
+    if (!data.suscripcionesUsuarios || typeof data.suscripcionesUsuarios !== 'object'
+        || Array.isArray(data.suscripcionesUsuarios)) {
+        throw new Error('La lista de suscripciones de usuarios no es válida.');
+    }
     if (Array.isArray(data.usuarios)) {
+        const userIds = new Set();
         data.usuarios.forEach(user => {
             if (user && typeof user.rol === 'string') {
                 user.rol = normalizeAccountRole(user.rol);
             }
+            if (!user || typeof user.id !== 'string') return;
+            userIds.add(user.id);
+            const indexedSubscription = data.suscripcionesUsuarios[user.id];
+            if (indexedSubscription !== undefined && indexedSubscription !== null) {
+                user.suscripcion = indexedSubscription;
+            } else if (user.suscripcion !== undefined && user.suscripcion !== null) {
+                data.suscripcionesUsuarios[user.id] = user.suscripcion;
+            } else {
+                user.suscripcion = null;
+            }
+        });
+        Object.keys(data.suscripcionesUsuarios).forEach(userId => {
+            if (!userIds.has(userId)) delete data.suscripcionesUsuarios[userId];
         });
     }
     if (!Array.isArray(data.ticketsSoporte)) data.ticketsSoporte = [];
@@ -531,8 +618,12 @@ async function createUser(userInput, firstAdmin = false) {
             rol: userInput.rol,
             activo: true,
             ...credentials,
-            fechaRegistro: new Date().toISOString()
+            fechaRegistro: new Date().toISOString(),
+            suscripcion: userInput.rol === 'Técnico'
+                ? createTrialSubscription()
+                : null
         };
+        if (user.suscripcion) data.suscripcionesUsuarios[user.id] = user.suscripcion;
         data.usuarios.push(user);
         return publicUser(user);
     });
@@ -700,16 +791,31 @@ function validateBackupData(data, archiveEntries) {
     }
 
     const emails = new Set();
+    const userIds = new Set();
     for (const user of data.usuarios) {
         if (!user || typeof user.email !== 'string' || typeof user.nombre !== 'string'
             || ![...accountRoles, 'Dueño de taller', 'Aprendiz'].includes(user.rol)
             || !/^(?:[a-f0-9]{2}){4,64}$/i.test(user.passwordSalt || '')
-            || !/^[a-f0-9]{128}$/i.test(user.passwordHash || '')) {
+            || !/^[a-f0-9]{128}$/i.test(user.passwordHash || '')
+            || (user.suscripcion !== undefined && user.suscripcion !== null
+                && !validSubscription(user.suscripcion))) {
             throw new Error('El respaldo contiene una cuenta de usuario inválida.');
         }
         const normalizedEmail = user.email.toLowerCase();
         if (emails.has(normalizedEmail)) throw new Error('El respaldo contiene correos duplicados.');
         emails.add(normalizedEmail);
+        if (typeof user.id === 'string') userIds.add(user.id);
+    }
+    if (data.suscripcionesUsuarios !== undefined) {
+        if (!data.suscripcionesUsuarios || typeof data.suscripcionesUsuarios !== 'object'
+            || Array.isArray(data.suscripcionesUsuarios)) {
+            throw new Error('El respaldo contiene una lista de suscripciones inválida.');
+        }
+        Object.entries(data.suscripcionesUsuarios).forEach(([userId, subscription]) => {
+            if (!userIds.has(userId) || !validSubscription(subscription)) {
+                throw new Error('El respaldo contiene una suscripción de usuario inválida.');
+            }
+        });
     }
     if (data.ticketsSoporte !== undefined && !Array.isArray(data.ticketsSoporte)) {
         throw new Error('El respaldo contiene una lista de consultas de soporte inválida.');
@@ -904,6 +1010,7 @@ async function handleRequest(request, response) {
             sendJson(response, 401, { error: 'Inicia sesión para consultar el soporte técnico.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
         if (request.method === 'GET') {
             try {
                 const data = await readData();
@@ -1031,6 +1138,7 @@ async function handleRequest(request, response) {
             sendJson(response, 403, { error: 'Solo las cuentas técnicas pueden marcar sus consultas como leídas.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
         let input;
         try {
             input = await readRequestBody(request);
@@ -1082,6 +1190,7 @@ async function handleRequest(request, response) {
             sendJson(response, 401, { error: 'Inicia sesión para responder una consulta.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
         let input;
         try {
             input = await readRequestBody(request);
@@ -1145,6 +1254,7 @@ async function handleRequest(request, response) {
             sendJson(response, 401, { error: 'Inicia sesión para consultar la biblioteca.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
         try {
             const data = await readData();
             const publicaciones = Array.isArray(data.publicaciones)
@@ -1179,10 +1289,12 @@ async function handleRequest(request, response) {
     }
 
     if (request.method === 'POST' && pathname === '/api/usuario/aperturas-marca') {
-        if (!await getSession(request)) {
+        const session = await getSession(request);
+        if (!session) {
             sendJson(response, 401, { error: 'Inicia sesión para consultar la biblioteca.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
 
         let input;
         try {
@@ -1422,6 +1534,68 @@ async function handleRequest(request, response) {
         return;
     }
 
+    const adminSubscriptionMatch = request.method === 'PATCH'
+        ? pathname.match(/^\/api\/admin\/usuarios\/([a-f0-9-]+)\/suscripcion$/i)
+        : null;
+    if (adminSubscriptionMatch) {
+        if (!await adminOnly(request, response)) return;
+        let input;
+        try {
+            input = await readRequestBody(request);
+        } catch (error) {
+            sendJson(response, error.statusCode || 400, {
+                error: error.statusCode === 413 ? error.message : 'El cuerpo JSON no es válido.'
+            });
+            return;
+        }
+        if (!input || typeof input.plan !== 'string'
+            || !subscriptionPlanMonths.has(input.plan)) {
+            sendJson(response, 400, { error: 'Selecciona un plan de 1, 3, 6 o 12 meses.' });
+            return;
+        }
+        try {
+            const user = await updateData(data => {
+                const users = Array.isArray(data.usuarios) ? data.usuarios : [];
+                const found = users.find(item => item.id === adminSubscriptionMatch[1]);
+                if (!found) {
+                    const error = new Error('No se encontró la cuenta solicitada.');
+                    error.statusCode = 404;
+                    throw error;
+                }
+                if (normalizeAccountRole(found.rol) !== 'Técnico') {
+                    const error = new Error('Solo se pueden asignar planes a cuentas Técnico.');
+                    error.statusCode = 400;
+                    throw error;
+                }
+                const now = new Date();
+                const existingExpiry = found.suscripcion
+                    ? Date.parse(found.suscripcion.vence)
+                    : NaN;
+                const startsAt = Number.isFinite(existingExpiry) && existingExpiry > now.getTime()
+                    ? new Date(existingExpiry)
+                    : now;
+                found.suscripcion = {
+                    plan: input.plan,
+                    inicio: startsAt.toISOString(),
+                    vence: addCalendarMonths(startsAt, subscriptionPlanMonths.get(input.plan)).toISOString(),
+                    esPrueba: false
+                };
+                data.suscripcionesUsuarios[found.id] = found.suscripcion;
+                return found;
+            });
+            await revokeUserSessions(user);
+            sendJson(response, 200, { ok: true, usuario: publicUser(user) });
+        } catch (error) {
+            if ([400, 404].includes(error.statusCode)) {
+                sendJson(response, error.statusCode, { error: error.message });
+            } else {
+                console.error('No se pudo asignar la suscripción:', error);
+                sendJson(response, 500, { error: 'No se pudo asignar el plan.' });
+            }
+        }
+        return;
+    }
+
     const adminUserMatch = pathname.match(/^\/api\/admin\/usuarios\/([a-f0-9-]+)$/i);
     if (adminUserMatch && ['PUT', 'PATCH', 'DELETE'].includes(request.method)) {
         const session = await getSession(request);
@@ -1479,10 +1653,15 @@ async function handleRequest(request, response) {
                         error.statusCode = 409;
                         throw error;
                     }
+                    const wasTechnician = normalizeAccountRole(user.rol) === 'Técnico';
                     user.nombre = nombre;
                     user.email = email;
                     user.rol = rol;
                     if (password) Object.assign(user, await passwordCredentials(password));
+                    if (!wasTechnician && rol === 'Técnico' && !user.suscripcion) {
+                        user.suscripcion = createTrialSubscription();
+                        data.suscripcionesUsuarios[user.id] = user.suscripcion;
+                    }
                 } else if (request.method === 'PATCH') {
                     if (typeof input.activo !== 'boolean') {
                         const error = new Error('El estado de la cuenta no es válido.');
@@ -1492,6 +1671,7 @@ async function handleRequest(request, response) {
                     user.activo = input.activo;
                 } else {
                     data.usuarios = users.filter(item => item.id !== userId);
+                    delete data.suscripcionesUsuarios[userId];
                 }
 
                 const activeAdminRemains = (data.usuarios || []).some(item =>
@@ -2014,10 +2194,12 @@ async function handleRequest(request, response) {
         ? pathname.match(/^\/api\/medios\/([a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx))$/)
         : null;
     if (mediaMatch) {
-        if (!await getSession(request)) {
+        const session = await getSession(request);
+        if (!session) {
             sendJson(response, 401, { error: 'Inicia sesión para ver los archivos de la biblioteca.' });
             return;
         }
+        if (!requireActiveSubscription(session.user, response)) return;
         try {
             const fileName = mediaMatch[1];
             const data = await readData();
@@ -2122,6 +2304,7 @@ async function handleRequest(request, response) {
                 });
                 return;
             }
+            if (!requireActiveSubscription(user, response)) return;
             await startSession(response, user);
             sendJson(response, 200, { usuario: publicUser(user) });
         } catch (error) {
