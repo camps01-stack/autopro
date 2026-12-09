@@ -641,7 +641,45 @@ async function loadUsers() {
                     showAlert(error.message);
                 }
             });
-            actions.append(editButton, statusButton, deleteButton);
+            const activeSessions = Number.isSafeInteger(user.dispositivosActivos)
+                ? user.dispositivosActivos
+                : 0;
+            const closeSessionsButton = document.createElement('button');
+            closeSessionsButton.type = 'button';
+            closeSessionsButton.className = 'px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-slate-200 hover:bg-slate-300 disabled:cursor-not-allowed disabled:opacity-50';
+            closeSessionsButton.textContent = `Cerrar sesiones (${activeSessions})`;
+            closeSessionsButton.disabled = activeSessions === 0;
+            closeSessionsButton.setAttribute(
+                'aria-label',
+                `Cerrar todas las sesiones de ${user.nombre}`
+            );
+            closeSessionsButton.addEventListener('click', async () => {
+                if (!window.confirm(
+                    `¿Cerrar todas las sesiones de ${user.nombre}? Tendrá que iniciar sesión de nuevo en sus dispositivos.`
+                )) return;
+                closeSessionsButton.disabled = true;
+                try {
+                    const result = await requestJson(
+                        `/api/admin/usuarios/${encodeURIComponent(user.id)}/sesiones`,
+                        { method: 'POST' }
+                    );
+                    const closedCount = Number.isSafeInteger(result.sesionesCerradas)
+                        ? result.sesionesCerradas
+                        : 0;
+                    showAlert(
+                        closedCount
+                            ? `Se cerraron ${closedCount} ${closedCount === 1 ? 'sesión' : 'sesiones'} de ${user.nombre}.`
+                            : `La cuenta de ${user.nombre} ya no tenía sesiones abiertas.`,
+                        'success'
+                    );
+                    await loadUsers();
+                } catch (error) {
+                    showAlert(error.message);
+                } finally {
+                    closeSessionsButton.disabled = false;
+                }
+            });
+            actions.append(editButton, statusButton, deleteButton, closeSessionsButton);
         } else {
             const selfLabel = document.createElement('span');
             selfLabel.className = 'text-xs text-slate-500';

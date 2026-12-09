@@ -809,18 +809,21 @@ async function deleteSession(session) {
 async function revokeUserSessions(user) {
     if (vercelDeployment) {
         const query = new URLSearchParams({ user_id: `eq.${user.id}` });
-        await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`, {
+        const revokedSessions = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`, {
             method: 'DELETE',
             headers: { Prefer: 'return=representation' }
         });
-        return;
+        return Array.isArray(revokedSessions) ? revokedSessions.length : 0;
     }
+    let revokedCount = 0;
     for (const [token, session] of sessions) {
         if (session.user.id === user.id
             || session.user.email.toLowerCase() === user.email.toLowerCase()) {
             sessions.delete(token);
+            revokedCount += 1;
         }
     }
+    return revokedCount;
 }
 
 async function isAdminRequest(request) {
@@ -1925,6 +1928,39 @@ async function handleRequest(request, response) {
         return;
     }
 
+    const adminCloseSessionsMatch = request.method === 'POST'
+        ? pathname.match(/^\/api\/admin\/usuarios\/([a-f0-9-]+)\/sesiones$/i)
+        : null;
+    if (adminCloseSessionsMatch) {
+        const session = await getSession(request);
+        if (!session || session.user.rol !== 'Administrador') {
+            sendJson(response, 403, { error: 'Se requiere una sesión de administrador.' });
+            return;
+        }
+        const userId = adminCloseSessionsMatch[1];
+        if (userId === session.user.id) {
+            sendJson(response, 409, {
+                error: 'No puedes cerrar todas las sesiones de tu propia cuenta administradora.'
+            });
+            return;
+        }
+        try {
+            const data = await readData();
+            const user = (Array.isArray(data.usuarios) ? data.usuarios : [])
+                .find(item => item.id === userId);
+            if (!user) {
+                sendJson(response, 404, { error: 'No se encontró la cuenta solicitada.' });
+                return;
+            }
+            const sesionesCerradas = await revokeUserSessions(user);
+            sendJson(response, 200, { ok: true, sesionesCerradas });
+        } catch (error) {
+            console.error('No se pudieron cerrar las sesiones de la cuenta:', error);
+            sendJson(response, 500, { error: 'No se pudieron cerrar las sesiones de la cuenta.' });
+        }
+        return;
+    }
+
     const adminUserMatch = pathname.match(/^\/api\/admin\/usuarios\/([a-f0-9-]+)$/i);
     if (adminUserMatch && ['PUT', 'PATCH', 'DELETE'].includes(request.method)) {
         const session = await getSession(request);
@@ -2637,7 +2673,7 @@ async function handleRequest(request, response) {
             const sessionStarted = await startSession(response, user);
             if (!sessionStarted) {
                 sendJson(response, 409, {
-                    error: 'Esta cuenta ya tiene dos dispositivos conectados. Cierra sesión en uno de ellos antes de iniciar en otro.'
+                    error: 'Esta cuenta ya tiene dos sesiones vigentes. Cierra sesión en otro dispositivo o pide al Administrador que cierre las sesiones anteriores.'
                 });
                 return;
             }
