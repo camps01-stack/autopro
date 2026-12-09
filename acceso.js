@@ -20,7 +20,7 @@ let allPublications = [];
 let brandOpenCounts = new Map();
 let supportPollInterval = null;
 let subscriptionTicker = null;
-let sessionHeartbeatInterval = null;
+let stopSessionActivity = null;
 
 function showAlert(container, message, type = 'error') {
     container.textContent = message;
@@ -92,27 +92,20 @@ function stopSubscriptionTicker() {
 }
 
 function stopSessionHeartbeat() {
-    if (!sessionHeartbeatInterval) return;
-    window.clearInterval(sessionHeartbeatInterval);
-    sessionHeartbeatInterval = null;
+    if (!stopSessionActivity) return;
+    stopSessionActivity();
+    stopSessionActivity = null;
 }
 
 function startSessionHeartbeat() {
     stopSessionHeartbeat();
-    sessionHeartbeatInterval = window.setInterval(async () => {
-        try {
-            const { usuario } = await requestJson('/api/sesion');
-            if (!usuario) {
-                lockSubscriptionAccess('Tu sesión terminó o fue cerrada. Vuelve a iniciar sesión.');
-            }
-        } catch (error) {
-            if ([401, 403].includes(error.status)) {
-                lockSubscriptionAccess(error.message);
-            } else {
-                showAlert(libraryAlert, error.message);
-            }
-        }
-    }, 60000);
+    stopSessionActivity = window.AutoproSessionActivity.start({
+        checkSession: () => requestJson('/api/sesion'),
+        onExpired: () => lockSubscriptionAccess(
+            'Tu sesión se cerró por 5 minutos sin actividad. Inicia sesión nuevamente.'
+        ),
+        onError: error => showAlert(libraryAlert, error.message)
+    });
 }
 
 function lockSubscriptionAccess(message) {

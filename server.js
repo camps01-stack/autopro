@@ -34,6 +34,7 @@ const port = Number(process.env.PORT) || 3000;
 const accountRoles = ['Administrador', 'Técnico', 'Colaborador'];
 const supportTopics = ['Duda', 'Mejora', 'Búsqueda'];
 const supportReplyRole = 'Soporte Técnico';
+const sessionIdleTimeoutMs = 5 * 60 * 1000;
 const subscriptionPlanMonths = new Map([
     ['1 mes', 1],
     ['3 meses', 3],
@@ -54,6 +55,7 @@ const publicFiles = new Map([
     ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
     ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
     ['/acceso.js', ['acceso.js', 'text/javascript; charset=utf-8']],
+    ['/session-activity.js', ['session-activity.js', 'text/javascript; charset=utf-8']],
     ['/style.css', ['style.css', 'text/css; charset=utf-8']],
     ['/brand-logos/ford.png', ['brand-logos/ford.png', 'image/png']],
     ['/brand-logos/honda.png', ['brand-logos/honda.png', 'image/png']],
@@ -67,6 +69,11 @@ function validateSupabaseConfiguration() {
     if (Boolean(supabaseUrl) !== Boolean(supabaseServiceKey)) {
         throw new Error('Configura SUPABASE_URL y SUPABASE_SECRET_KEY (o SUPABASE_SERVICE_ROLE_KEY), o elimina ambas para usar almacenamiento local.');
     }
+}
+
+function isSessionIdle(lastSeenAt, now = Date.now()) {
+    const timestamp = typeof lastSeenAt === 'number' ? lastSeenAt : Date.parse(lastSeenAt);
+    return !Number.isFinite(timestamp) || timestamp <= now - sessionIdleTimeoutMs;
 }
 
 async function supabaseRequest(endpoint, options = {}) {
@@ -557,7 +564,7 @@ async function getSession(request) {
         });
         const rows = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`);
         if (!rows.length) return null;
-        return {
+        const session = {
             token,
             tokenHash,
             user: {
@@ -567,11 +574,16 @@ async function getSession(request) {
             expiresAt: Date.parse(rows[0].expires_at),
             lastSeenAt: Date.parse(rows[0].last_seen_at)
         };
+        if (isSessionIdle(session.lastSeenAt)) {
+            await deleteSession(session);
+            return null;
+        }
+        return session;
     }
 
     const session = sessions.get(token);
     if (!session) return null;
-    if (session.expiresAt <= Date.now()) {
+    if (session.expiresAt <= Date.now() || isSessionIdle(session.lastSeenAt)) {
         sessions.delete(token);
         return null;
     }
@@ -587,7 +599,8 @@ async function updateSessionHeartbeat(session) {
     if (vercelDeployment) {
         const query = new URLSearchParams({
             token_hash: `eq.${session.tokenHash}`,
-            expires_at: `gt.${now.toISOString()}`
+            expires_at: `gt.${now.toISOString()}`,
+            last_seen_at: `gt.${new Date(now.getTime() - sessionIdleTimeoutMs).toISOString()}`
         });
         const rows = await supabaseRequest(`/rest/v1/autopro_sesiones?${query}`, {
             method: 'PATCH',
@@ -614,13 +627,31 @@ async function getSessionActivity(userIds = null) {
     const selectedUserIds = userIds === null ? null : new Set(userIds);
     let activeSessions;
     if (vercelDeployment) {
-        const queryParameters = {
-            expires_at: `gt.${new Date(now).toISOString()}`,
-            select: 'user_id,expires_at,last_seen_at'
+        const nowIso = new Date(now).toISOString();
+        const idleCutoffIso = new Date(now - sessionIdleTimeoutMs).toISOString();
+        const inactiveSessionQueryParameters = {
+            expires_at: `gt.${nowIso}`,
+            last_seen_at: `lte.${idleCutoffIso}`
         };
         if (selectedUserIds && selectedUserIds.size === 0) {
             activeSessions = [];
         } else {
+            if (selectedUserIds) {
+                inactiveSessionQueryParameters.user_id =
+                    `in.(${Array.from(selectedUserIds).join(',')})`;
+            }
+            const inactiveSessionQuery = new URLSearchParams(inactiveSessionQueryParameters);
+            await supabaseRequest(`/rest/v1/autopro_sesiones?${inactiveSessionQuery}`, {
+                method: 'DELETE'
+            });
+        }
+
+        const queryParameters = {
+            expires_at: `gt.${nowIso}`,
+            last_seen_at: `gt.${idleCutoffIso}`,
+            select: 'user_id,expires_at,last_seen_at'
+        };
+        if (!activeSessions) {
             if (selectedUserIds) {
                 queryParameters.user_id = `in.(${Array.from(selectedUserIds).join(',')})`;
             }
@@ -630,7 +661,7 @@ async function getSessionActivity(userIds = null) {
     } else {
         activeSessions = [];
         for (const [token, session] of sessions) {
-            if (session.expiresAt <= now) {
+            if (session.expiresAt <= now || isSessionIdle(session.lastSeenAt, now)) {
                 sessions.delete(token);
             } else if (!selectedUserIds || selectedUserIds.has(session.user.id)) {
                 activeSessions.push({
@@ -758,6 +789,14 @@ async function startSession(response, user) {
             last_seen_at: new Date(now).toISOString()
         };
         if (isBasicUser) {
+            const inactiveQuery = new URLSearchParams({
+                user_id: `eq.${user.id}`,
+                expires_at: `gt.${new Date(now).toISOString()}`,
+                last_seen_at: `lte.${new Date(now - sessionIdleTimeoutMs).toISOString()}`
+            });
+            await supabaseRequest(`/rest/v1/autopro_sesiones?${inactiveQuery}`, {
+                method: 'DELETE'
+            });
             const created = await supabaseRequest('/rest/v1/rpc/create_autopro_session', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -780,7 +819,7 @@ async function startSession(response, user) {
         const now = Date.now();
         let activeUserSessions = 0;
         for (const [sessionToken, session] of sessions) {
-            if (session.expiresAt <= now) {
+            if (session.expiresAt <= now || isSessionIdle(session.lastSeenAt, now)) {
                 sessions.delete(sessionToken);
             } else if (isBasicUser && session.user.id === user.id) {
                 activeUserSessions += 1;

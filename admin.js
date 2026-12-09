@@ -26,6 +26,7 @@ let currentAdminId = null;
 let currentRole = null;
 let supportInboxPollInterval = null;
 let sessionHeartbeatInterval = null;
+let stopSessionActivity = null;
 let publicationModules = [];
 let nextModuleId = 0;
 let imageUploadLimitBytes = 5 * megabyte;
@@ -1022,26 +1023,35 @@ function stopSupportInboxPolling() {
 }
 
 function stopSessionHeartbeat() {
-    if (!sessionHeartbeatInterval) return;
-    window.clearInterval(sessionHeartbeatInterval);
-    sessionHeartbeatInterval = null;
+    if (sessionHeartbeatInterval) {
+        window.clearInterval(sessionHeartbeatInterval);
+        sessionHeartbeatInterval = null;
+    }
+    if (stopSessionActivity) {
+        stopSessionActivity();
+        stopSessionActivity = null;
+    }
 }
 
 function startSessionHeartbeat() {
     stopSessionHeartbeat();
-    sessionHeartbeatInterval = window.setInterval(async () => {
-        try {
-            const { usuario } = await requestJson('/api/sesion');
-            if (!usuario || !['Administrador', 'Colaborador'].includes(usuario.rol)) {
-                stopSessionHeartbeat();
-                await initializeAdmin();
-                return;
+    stopSessionActivity = window.AutoproSessionActivity.start({
+        checkSession: () => requestJson('/api/sesion'),
+        onExpired: async () => {
+            await initializeAdmin();
+            showAlert('Tu sesión se cerró por 5 minutos sin actividad. Inicia sesión nuevamente.');
+        },
+        onError: error => showAlert(error.message)
+    });
+    if (currentRole === 'Administrador') {
+        sessionHeartbeatInterval = window.setInterval(async () => {
+            try {
+                await refreshUserActivity();
+            } catch (error) {
+                showAlert(error.message);
             }
-            if (currentRole === 'Administrador') await refreshUserActivity();
-        } catch (error) {
-            showAlert(error.message);
-        }
-    }, 60000);
+        }, 30000);
+    }
 }
 
 function startSupportInboxPolling() {
