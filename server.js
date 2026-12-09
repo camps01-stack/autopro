@@ -1412,6 +1412,7 @@ async function handleRequest(request, response) {
             const publicaciones = Array.isArray(data.publicaciones)
                 ? data.publicaciones.map(item => ({
                     id: item.id,
+                    titulo: item.titulo || '',
                     marca: item.marca || '',
                     modelo: item.modelo || '',
                     anio: item.anio ?? null,

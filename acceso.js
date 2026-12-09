@@ -379,86 +379,43 @@ async function recordBrandOpen(brand) {
     }
 }
 
-function createPublicationCard(publication, moduleFilter = '') {
+function createPublicationCard(publication) {
     const card = document.createElement('article');
-    card.className = 'bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden select-none';
+    card.className = 'publication-diagram-card bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden select-none';
     card.addEventListener('contextmenu', event => {
         if (event.target.tagName === 'IMG') event.preventDefault();
     });
     card.addEventListener('dragstart', event => {
         if (event.target.tagName === 'IMG') event.preventDefault();
     });
-    const body = document.createElement('div');
-    body.className = 'p-6';
-
-    const metadataFields = [
-        ['Marca', publication.marca],
-        ['Modelo', publication.modelo],
-        ['Año', publication.anio],
-        ['Motor', publication.motor],
-        ['Módulo', publication.modulo]
-    ];
-    const metadata = document.createElement('dl');
-    metadata.className = 'grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4';
-    metadataFields.forEach(([label, value]) => {
-        const field = document.createElement('div');
-        field.className = 'rounded-xl border border-slate-100 bg-slate-50 px-3 py-2';
-        const fieldLabel = document.createElement('dt');
-        fieldLabel.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-500';
-        fieldLabel.textContent = label;
-        const fieldValue = document.createElement('dd');
-        fieldValue.className = 'text-sm font-semibold text-slate-800 break-words';
-        fieldValue.textContent = value === null || value === undefined || String(value).trim() === ''
-            ? 'No registrado'
-            : String(value);
-        field.append(fieldLabel, fieldValue);
-        metadata.appendChild(field);
-    });
-    body.appendChild(metadata);
-
-    (Array.isArray(publication.archivosPorModulo) ? publication.archivosPorModulo : [])
-        .filter(entry => !moduleFilter || normalizeSearchText(entry.modulo) === normalizeSearchText(moduleFilter))
-        .forEach(entry => {
-            if (!entry || typeof entry.modulo !== 'string' || !Array.isArray(entry.archivos)) return;
-            const section = document.createElement('div');
-            section.className = 'mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3';
-            const label = document.createElement('h3');
-            label.className = 'text-xs font-bold uppercase tracking-wider text-slate-600 mb-2';
-            label.textContent = `Archivos · ${entry.modulo}`;
-            const links = document.createElement('ul');
-            links.className = 'space-y-1';
-            entry.archivos.forEach(file => {
-                if (!file || typeof file.url !== 'string'
-                    || !/^\/api\/medios\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx)$/.test(file.url)) return;
-                const item = document.createElement('li');
-                const link = document.createElement('a');
-                link.href = file.url;
-                link.className = 'text-sm font-semibold text-sky-800 underline break-all';
-                link.textContent = file.nombre || 'Descargar archivo';
-                link.setAttribute('download', '');
-                item.appendChild(link);
-                links.appendChild(item);
-            });
-            if (links.childElementCount) {
-                section.append(label, links);
-                body.appendChild(section);
-            }
-        });
-
+    const diagramName = typeof publication.titulo === 'string' && publication.titulo.trim()
+        ? publication.titulo.trim()
+        : [publication.marca, publication.modelo, publication.anio]
+            .filter(value => value !== null && value !== undefined && String(value).trim() !== '')
+            .join(' ');
     if (typeof publication.imagen === 'string'
         && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(publication.imagen)) {
+        const figure = document.createElement('figure');
+        figure.className = 'publication-diagram';
         const image = document.createElement('img');
         image.src = publication.imagen;
-        image.alt = [publication.marca, publication.modelo, publication.anio]
-            .filter(value => value !== null && value !== undefined && value !== '')
-            .join(' ');
+        image.alt = diagramName ? `Diagrama: ${diagramName}` : 'Diagrama técnico';
         image.loading = 'lazy';
         image.draggable = false;
-        image.className = 'w-full max-h-96 object-contain pointer-events-none';
-        card.appendChild(image);
+        image.className = 'publication-diagram-image pointer-events-none';
+        const caption = document.createElement('figcaption');
+        caption.className = 'publication-diagram-name';
+        caption.textContent = diagramName || 'Diagrama técnico';
+        figure.append(image, caption);
+        card.appendChild(figure);
+    } else {
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'publication-diagram-name';
+        emptyMessage.textContent = diagramName
+            ? `${diagramName} · Diagrama no disponible`
+            : 'Diagrama no disponible';
+        card.appendChild(emptyMessage);
     }
-
-    card.appendChild(body);
     return card;
 }
 
@@ -549,7 +506,7 @@ function createBrandBadge(label, useFallback = false) {
     return badge;
 }
 
-function renderFolders(publications, container, depth = 0, moduleFilter = '') {
+function renderFolders(publications, container, depth = 0) {
     let levelIndex = depth;
     while (levelIndex > 0 && levelIndex < folderLevels.length
         && publications.every(publication => {
@@ -561,7 +518,7 @@ function renderFolders(publications, container, depth = 0, moduleFilter = '') {
 
     if (levelIndex >= folderLevels.length) {
         publications.forEach(publication => {
-            container.appendChild(createPublicationCard(publication, moduleFilter));
+            container.appendChild(createPublicationCard(publication));
         });
         return;
     }
@@ -625,8 +582,7 @@ function renderFolders(publications, container, depth = 0, moduleFilter = '') {
         renderFolders(
             folder.publications,
             contents,
-            levelIndex + 1,
-            level.field === 'modulo' ? folder.label : moduleFilter
+            levelIndex + 1
         );
     });
 }

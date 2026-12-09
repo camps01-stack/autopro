@@ -268,6 +268,37 @@ body.site-background button[type="submit"]:hover {
     border-color: rgba(23, 50, 77, 0.09);
 }
 
+.publication-diagram-card {
+    padding: 0;
+}
+
+.publication-diagram {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    background: white;
+}
+
+.publication-diagram-image {
+    display: block;
+    width: 100%;
+    max-height: min(72vh, 48rem);
+    object-fit: contain;
+    background: white;
+}
+
+.publication-diagram-name {
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border-top: 1px solid rgba(23, 50, 77, 0.08);
+    color: var(--autopro-ink);
+    font-size: 0.95rem;
+    font-weight: 750;
+    line-height: 1.4;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
 .library-panel {
     padding: clamp(1.1rem, 3vw, 2rem);
     border: 1px solid rgba(23, 50, 77, 0.08);
@@ -495,6 +526,15 @@ a {
 
     .brand-folder-name {
         font-size: 0.95rem;
+    }
+
+    .publication-diagram-image {
+        max-height: 65vh;
+    }
+
+    .publication-diagram-name {
+        padding: 0.75rem;
+        font-size: 0.9rem;
     }
 
     .folder-count {
