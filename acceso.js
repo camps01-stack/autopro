@@ -372,7 +372,15 @@ async function recordBrandOpen(brand) {
     }
 }
 
-function createPublicationCard(publication) {
+function getModuleAttachments(publication, moduleName) {
+    if (!moduleName || !Array.isArray(publication.archivosPorModulo)) return [];
+    return publication.archivosPorModulo
+        .filter(entry => entry && typeof entry.modulo === 'string'
+            && normalizeSearchText(entry.modulo.trim()) === normalizeSearchText(moduleName.trim()))
+        .flatMap(entry => Array.isArray(entry.archivos) ? entry.archivos : []);
+}
+
+function createPublicationCard(publication, moduleName = '') {
     const card = document.createElement('article');
     card.className = 'publication-diagram-card bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden select-none';
     card.addEventListener('contextmenu', event => {
@@ -386,6 +394,7 @@ function createPublicationCard(publication) {
         : [publication.marca, publication.modelo, publication.anio]
             .filter(value => value !== null && value !== undefined && String(value).trim() !== '')
             .join(' ');
+    let hasImage = false;
     if (typeof publication.imagen === 'string'
         && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/.test(publication.imagen)) {
         const figure = document.createElement('figure');
@@ -401,7 +410,45 @@ function createPublicationCard(publication) {
         caption.textContent = diagramName || 'Diagrama técnico';
         figure.append(image, caption);
         card.appendChild(figure);
-    } else {
+        hasImage = true;
+    }
+
+    getModuleAttachments(publication, moduleName).forEach(file => {
+        if (!file || typeof file !== 'object') return;
+        const fileUrl = typeof file.descarga === 'string' ? file.descarga : file.url;
+        if (typeof fileUrl !== 'string'
+            || !/^\/api\/medios\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif|pdf|doc|docx|xls|xlsx)$/.test(fileUrl)) return;
+        const fileName = typeof file.nombre === 'string' && file.nombre.trim()
+            ? file.nombre.trim()
+            : 'Archivo del módulo';
+        if (['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.tipo)) {
+            const figure = document.createElement('figure');
+            figure.className = 'publication-diagram';
+            const image = document.createElement('img');
+            image.src = fileUrl;
+            image.alt = `Diagrama: ${fileName}`;
+            image.loading = 'lazy';
+            image.draggable = false;
+            image.className = 'publication-diagram-image pointer-events-none';
+            const caption = document.createElement('figcaption');
+            caption.className = 'publication-diagram-name';
+            caption.textContent = fileName;
+            figure.append(image, caption);
+            card.appendChild(figure);
+            hasImage = true;
+            return;
+        }
+
+        const link = document.createElement('a');
+        link.href = fileUrl;
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.className = 'block px-4 py-3 text-sm font-semibold text-sky-800 underline break-words';
+        link.textContent = fileName;
+        card.appendChild(link);
+    });
+
+    if (!hasImage) {
         const emptyMessage = document.createElement('p');
         emptyMessage.className = 'publication-diagram-name';
         emptyMessage.textContent = diagramName
@@ -499,7 +546,7 @@ function createBrandBadge(label, useFallback = false) {
     return badge;
 }
 
-function renderFolders(publications, container, depth = 0) {
+function renderFolders(publications, container, depth = 0, moduleName = '') {
     let levelIndex = depth;
     while (levelIndex > 0 && levelIndex < folderLevels.length
         && publications.every(publication => {
@@ -511,7 +558,7 @@ function renderFolders(publications, container, depth = 0) {
 
     if (levelIndex >= folderLevels.length) {
         publications.forEach(publication => {
-            container.appendChild(createPublicationCard(publication));
+            container.appendChild(createPublicationCard(publication, moduleName));
         });
         return;
     }
@@ -575,7 +622,8 @@ function renderFolders(publications, container, depth = 0) {
         renderFolders(
             folder.publications,
             contents,
-            levelIndex + 1
+            levelIndex + 1,
+            level.field === 'modulo' ? folder.label : moduleName
         );
     });
 }
