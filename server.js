@@ -96,12 +96,12 @@ async function supabaseRequest(endpoint, options = {}) {
 
 function isAllowedImageUrl(imageUrl) {
     if (typeof imageUrl !== 'string') return false;
-    if (/^\/uploads\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(imageUrl)) return true;
+    if (/^\/uploads\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/.test(imageUrl)) return true;
     if (!supabaseEnabled) return false;
     try {
         const url = new URL(imageUrl);
         return url.origin === supabaseUrl
-            && /^\/storage\/v1\/object\/public\/autopro-media\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(url.pathname);
+            && /^\/storage\/v1\/object\/public\/autopro-media\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/.test(url.pathname);
     } catch {
         return false;
     }

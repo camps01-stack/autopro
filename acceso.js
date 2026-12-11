@@ -387,7 +387,7 @@ function createPublicationCard(publication) {
             .filter(value => value !== null && value !== undefined && String(value).trim() !== '')
             .join(' ');
     if (typeof publication.imagen === 'string'
-        && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(publication.imagen)) {
+        && /^\/api\/medios\/[a-f0-9-]+\.(png|jpg|jpeg|webp|gif)$/.test(publication.imagen)) {
         const figure = document.createElement('figure');
         figure.className = 'publication-diagram';
         const image = document.createElement('img');
